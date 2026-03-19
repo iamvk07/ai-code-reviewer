@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CodeSense — AI Code Reviewer</title>
+<link href="https://fonts.googleapis.com/css2?family=Fragment+Mono:ital@0;1&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0c0c0e;
+  --surface: #131316;
+  --card: #1a1a1f;
+  --border: #2a2a32;
+  --border-light: #353540;
+  --accent: #00d4aa;
+  --accent-dim: rgba(0,212,170,0.12);
+  --accent-glow: rgba(0,212,170,0.3);
+  --red: #ff5c5c;
+  --yellow: #ffd166;
+  --blue: #58b4ff;
+  --purple: #b794f4;
+  --text: #e8e8f0;
+  --muted: #6b6b80;
+  --mono: 'Fragment Mono', monospace;
+  --sans: 'Outfit', sans-serif;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Ambient background */
+body::before {
+  content: '';
+  position: fixed;
+  top: -200px; left: 50%;
+  transform: translateX(-50%);
+  width: 800px; height: 500px;
+  background: radial-gradient(ellipse, rgba(0,212,170,0.06) 0%, transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── HEADER ── */
+header {
+  position: relative; z-index: 10;
+  padding: 20px 40px;
+  display: flex; align-items: center; justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(20px);
+  background: rgba(12,12,14,0.8);
+}
+.logo {
+  display: flex; align-items: center; gap: 10px;
+}
+.logo-icon {
+  width: 32px; height: 32px;
+  background: var(--accent);
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px;
+}
+.logo-text {
+  font-size: 18px; font-weight: 700;
+  letter-spacing: -0.3px;
+}
+.logo-text span { color: var(--accent); }
+.logo-by {
+  font-size: 11px; color: var(--muted);
+  font-family: var(--mono);
+  margin-left: 4px;
+}
+.header-right { display: flex; align-items: center; gap: 12px; }
+.status-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--muted);
+  transition: background 0.3s;
+}
+.status-dot.active { background: var(--accent); box-shadow: 0 0 8px var(--accent-glow); }
+.status-text { font-size: 12px; color: var(--muted); font-family: var(--mono); }
+
+/* ── MAIN LAYOUT ── */
+.app {
+  position: relative; z-index: 10;
+  max-width: 1400px; margin: 0 auto;
+  padding: 28px 40px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  min-height: calc(100vh - 73px);
+}
+
+/* ── PANEL ── */
+.panel {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex; flex-direction: column;
+}
+.panel-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--surface);
+}
+.panel-title {
+  font-size: 12px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 1.2px;
+  color: var(--muted);
+  font-family: var(--mono);
+  display: flex; align-items: center; gap: 8px;
+}
+.panel-title .dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--accent);
+}
+
+/* ── API KEY BAR ── */
+.api-bar {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 18px;
+  margin-bottom: 20px;
+  display: flex; align-items: center; gap: 12px;
+}
+.api-bar label {
+  font-size: 11px; font-weight: 600; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 1px;
+  font-family: var(--mono); white-space: nowrap;
+}
+.api-bar input {
+  flex: 1;
+  background: transparent;
+  border: none; outline: none;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 13px;
+}
+.api-bar input::placeholder { color: var(--muted); }
+.api-save-btn {
+  background: var(--accent-dim);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  padding: 6px 14px; border-radius: 6px;
+  font-size: 12px; font-weight: 600;
+  cursor: pointer; font-family: var(--sans);
+  transition: all 0.2s; white-space: nowrap;
+}
+.api-save-btn:hover { background: var(--accent); color: var(--bg); }
+
+/* ── LEFT PANEL (Editor) ── */
+.editor-wrap {
+  flex: 1; position: relative;
+  display: flex; flex-direction: column;
+}
+.lang-bar {
+  padding: 10px 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 8px;
+}
+.lang-pill {
+  font-family: var(--mono); font-size: 11px;
+  padding: 3px 10px; border-radius: 20px;
+  border: 1px solid var(--border-light);
+  color: var(--muted); cursor: pointer;
+  transition: all 0.15s; background: transparent;
+}
+.lang-pill:hover { border-color: var(--accent); color: var(--accent); }
+.lang-pill.active { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+
+textarea#codeInput {
+  flex: 1; width: 100%;
+  background: transparent;
+  border: none; outline: none; resize: none;
+  color: var(--text);
+  font-family: var(--mono); font-size: 13px;
+  line-height: 1.7; padding: 20px;
+  tab-size: 2;
+  min-height: 380px;
+}
+textarea#codeInput::placeholder { color: var(--muted); }
+textarea#codeInput::-webkit-scrollbar { width: 6px; }
+textarea#codeInput::-webkit-scrollbar-track { background: transparent; }
+textarea#codeInput::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+.editor-footer {
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--surface);
+}
+.line-count { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+.review-btn {
+  background: var(--accent);
+  color: var(--bg);
+  border: none; border-radius: 10px;
+  padding: 11px 28px;
+  font-family: var(--sans); font-size: 14px; font-weight: 700;
+  cursor: pointer; letter-spacing: 0.3px;
+  transition: all 0.2s;
+  display: flex; align-items: center; gap: 8px;
+  position: relative; overflow: hidden;
+}
+.review-btn::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.15), transparent);
+  opacity: 0; transition: opacity 0.2s;
+}
+.review-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 24px var(--accent-glow); }
+.review-btn:hover::before { opacity: 1; }
+.review-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+.review-btn .spinner {
+  width: 14px; height: 14px;
+  border: 2px solid rgba(0,0,0,0.3);
+  border-top-color: var(--bg);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  display: none;
+}
+.review-btn.loading .spinner { display: block; }
+.review-btn.loading .btn-text { opacity: 0.7; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── RIGHT PANEL (Results) ── */
+.results-wrap {
+  flex: 1; overflow-y: auto; padding: 20px;
+}
+.results-wrap::-webkit-scrollbar { width: 6px; }
+.results-wrap::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+/* Empty state */
+.empty-state {
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  height: 100%; min-height: 380px;
+  color: var(--muted); text-align: center; gap: 16px;
+}
+.empty-icon { font-size: 48px; opacity: 0.4; }
+.empty-state h3 { font-size: 16px; font-weight: 500; color: var(--muted); }
+.empty-state p { font-size: 13px; color: var(--muted); opacity: 0.7; max-width: 260px; line-height: 1.6; }
+
+/* Score card */
+.score-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px; padding: 20px;
+  margin-bottom: 16px;
+  display: flex; align-items: center; gap: 20px;
+  animation: fadeUp 0.4s ease both;
+}
+@keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+
+.score-ring {
+  position: relative; width: 72px; height: 72px; flex-shrink: 0;
+}
+.score-ring svg { transform: rotate(-90deg); }
+.score-ring .ring-bg { fill: none; stroke: var(--border); stroke-width: 6; }
+.score-ring .ring-fill { fill: none; stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset 1s ease; }
+.score-number {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px; font-weight: 800;
+  font-family: var(--mono);
+}
+.score-info h3 { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+.score-info p { font-size: 13px; color: var(--muted); line-height: 1.5; }
+.score-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.score-badge {
+  font-size: 11px; font-family: var(--mono);
+  padding: 2px 8px; border-radius: 20px;
+  border: 1px solid;
+}
+
+/* Review sections */
+.review-section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px; margin-bottom: 12px;
+  overflow: hidden;
+  animation: fadeUp 0.4s ease both;
+}
+.review-section:nth-child(2) { animation-delay: 0.05s; }
+.review-section:nth-child(3) { animation-delay: 0.1s; }
+.review-section:nth-child(4) { animation-delay: 0.15s; }
+.review-section:nth-child(5) { animation-delay: 0.2s; }
+.review-section:nth-child(6) { animation-delay: 0.25s; }
+
+.section-header {
+  padding: 12px 16px;
+  display: flex; align-items: center; gap: 10px;
+  cursor: pointer; user-select: none;
+  transition: background 0.15s;
+}
+.section-header:hover { background: rgba(255,255,255,0.03); }
+.section-icon { font-size: 16px; }
+.section-title { font-size: 13px; font-weight: 600; flex: 1; }
+.section-count {
+  font-family: var(--mono); font-size: 11px;
+  padding: 2px 8px; border-radius: 20px;
+  background: var(--border); color: var(--muted);
+}
+.section-chevron { color: var(--muted); font-size: 12px; transition: transform 0.2s; }
+.section-chevron.open { transform: rotate(180deg); }
+.section-body { padding: 0 16px 14px; display: none; }
+.section-body.open { display: block; }
+
+.finding {
+  padding: 10px 12px; border-radius: 8px;
+  margin-bottom: 8px; font-size: 13px; line-height: 1.6;
+  border-left: 3px solid;
+}
+.finding.bug { background: rgba(255,92,92,0.08); border-color: var(--red); }
+.finding.warning { background: rgba(255,209,102,0.08); border-color: var(--yellow); }
+.finding.info { background: rgba(88,180,255,0.08); border-color: var(--blue); }
+.finding.good { background: rgba(0,212,170,0.08); border-color: var(--accent); }
+.finding strong { display: block; font-size: 12px; margin-bottom: 3px; font-family: var(--mono); }
+
+code {
+  background: var(--border);
+  padding: 1px 5px; border-radius: 4px;
+  font-family: var(--mono); font-size: 12px;
+}
+
+/* Loading skeleton */
+.skeleton {
+  background: linear-gradient(90deg, var(--border) 25%, var(--border-light) 50%, var(--border) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: 8px; height: 16px; margin-bottom: 8px;
+}
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+/* History */
+.history-bar {
+  padding: 10px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.history-label { font-size: 11px; color: var(--muted); font-family: var(--mono); white-space: nowrap; }
+.history-chip {
+  font-size: 11px; font-family: var(--mono);
+  padding: 3px 10px; border-radius: 20px;
+  background: var(--border); color: var(--muted);
+  cursor: pointer; border: 1px solid transparent;
+  transition: all 0.15s; white-space: nowrap;
+}
+.history-chip:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Error */
+.error-box {
+  background: rgba(255,92,92,0.08);
+  border: 1px solid rgba(255,92,92,0.3);
+  border-radius: 10px; padding: 14px 16px;
+  font-size: 13px; color: var(--red); line-height: 1.6;
+  animation: fadeUp 0.3s ease;
+}
+
+@media (max-width: 900px) {
+  .app { grid-template-columns: 1fr; padding: 16px; }
+  header { padding: 16px 20px; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">⚡</div>
+    <div>
+      <div class="logo-text">Code<span>Sense</span></div>
+    </div>
+    <span class="logo-by">by Vedant Kadam</span>
+  </div>
+  <div class="header-right">
+    <div class="status-dot" id="statusDot"></div>
+    <span class="status-text" id="statusText">No API key</span>
+  </div>
+</header>
+
+<div class="app">
+
+  <!-- LEFT: Editor -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title"><span class="dot"></span>Code Editor</div>
+      <span style="font-size:11px;color:var(--muted);font-family:var(--mono)">Paste your code below</span>
+    </div>
+
+    <!-- API Key -->
+    <div style="padding:16px 16px 0;">
+      <div class="api-bar">
+        <label>API KEY</label>
+        <input type="password" id="apiKeyInput" placeholder="sk-ant-api03-..." />
+        <button class="api-save-btn" onclick="saveKey()">Connect</button>
+      </div>
+    </div>
+
+    <!-- Language selector -->
+    <div class="lang-bar">
+      <span style="font-size:11px;color:var(--muted);font-family:var(--mono);margin-right:4px;">Lang:</span>
+      <button class="lang-pill active" onclick="setLang(this,'Auto')">Auto</button>
+      <button class="lang-pill" onclick="setLang(this,'JavaScript')">JS</button>
+      <button class="lang-pill" onclick="setLang(this,'Python')">Python</button>
+      <button class="lang-pill" onclick="setLang(this,'Java')">Java</button>
+      <button class="lang-pill" onclick="setLang(this,'C++')">C++</button>
+      <button class="lang-pill" onclick="setLang(this,'SQL')">SQL</button>
+    </div>
+
+    <!-- Code textarea -->
+    <div class="editor-wrap">
+      <textarea id="codeInput" spellcheck="false"
+        placeholder="// Paste your code here...
+// CodeSense will analyze it for:
+//  • Bugs & errors
+//  • Performance issues
+//  • Security vulnerabilities
+//  • Best practices
+//  • Code quality score"></textarea>
+    </div>
+
+    <!-- Footer -->
+    <div class="editor-footer">
+      <span class="line-count" id="lineCount">0 lines · 0 chars</span>
+      <button class="review-btn" id="reviewBtn" onclick="reviewCode()">
+        <div class="spinner"></div>
+        <span class="btn-text">⚡ Review Code</span>
+      </button>
+    </div>
+
+    <!-- History -->
+    <div class="history-bar" id="historyBar" style="display:none;">
+      <span class="history-label">Recent:</span>
+      <div id="historyChips"></div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Results -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title"><span class="dot"></span>AI Review</div>
+      <span style="font-size:11px;color:var(--muted);font-family:var(--mono)" id="reviewMeta">—</span>
+    </div>
+    <div class="results-wrap" id="resultsWrap">
+      <div class="empty-state">
+        <div class="empty-icon">🔍</div>
+        <h3>No review yet</h3>
+        <p>Paste your code on the left, connect your API key, and hit Review Code.</p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+let apiKey = localStorage.getItem('cs_api_key') || '';
+let selectedLang = 'Auto';
+let reviewHistory = JSON.parse(localStorage.getItem('cs_history') || '[]');
+
+// Init
+if (apiKey) {
+  document.getElementById('apiKeyInput').value = apiKey;
+  setConnected(true);
+}
+updateHistory();
+
+// Code input counter
+document.getElementById('codeInput').addEventListener('input', function() {
+  const lines = this.value.split('\n').length;
+  const chars = this.value.length;
+  document.getElementById('lineCount').textContent = `${lines} lines · ${chars} chars`;
+});
+
+function setLang(el, lang) {
+  document.querySelectorAll('.lang-pill').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+  selectedLang = lang;
+}
+
+function saveKey() {
+  const key = document.getElementById('apiKeyInput').value.trim();
+  if (!key) return;
+  apiKey = key;
+  localStorage.setItem('cs_api_key', key);
+  setConnected(true);
+}
+
+function setConnected(val) {
+  document.getElementById('statusDot').className = 'status-dot' + (val ? ' active' : '');
+  document.getElementById('statusText').textContent = val ? 'Connected' : 'No API key';
+}
+
+function updateHistory() {
+  const bar = document.getElementById('historyBar');
+  const chips = document.getElementById('historyChips');
+  if (reviewHistory.length === 0) { bar.style.display = 'none'; return; }
+  bar.style.display = 'flex';
+  chips.innerHTML = reviewHistory.slice(-5).reverse().map((h, i) =>
+    `<div class="history-chip" onclick="loadHistory(${reviewHistory.length-1-i})">
+      ${h.lang} · ${h.score}/10 · ${h.time}
+    </div>`
+  ).join('');
+}
+
+function loadHistory(idx) {
+  const h = reviewHistory[idx];
+  document.getElementById('codeInput').value = h.code;
+  renderResults(h.result, h.lang, h.time);
+}
+
+async function reviewCode() {
+  const code = document.getElementById('codeInput').value.trim();
+  if (!code) { showError('Please paste some code first!'); return; }
+  if (!apiKey) { showError('Please enter your Anthropic API key first.'); return; }
+
+  const btn = document.getElementById('reviewBtn');
+  btn.classList.add('loading');
+  btn.disabled = true;
+
+  showLoading();
+
+  const lang = selectedLang === 'Auto' ? 'auto-detect the language' : selectedLang;
+
+  const prompt = `You are a senior software engineer doing a thorough code review. Analyze this code and respond ONLY with valid JSON (no markdown, no backticks, just raw JSON).
+
+Code to review:
+\`\`\`
+${code}
+\`\`\`
+
+Language: ${lang}
+
+Respond with this exact JSON structure:
+{
+  "language": "detected language name",
+  "score": <integer 1-10>,
+  "summary": "2-3 sentence overall assessment",
+  "grade": "A/B/C/D/F",
+  "bugs": [
+    {"severity": "critical|high|medium", "title": "short title", "description": "explanation", "fix": "how to fix it"}
+  ],
+  "performance": [
+    {"title": "short title", "description": "explanation", "fix": "suggestion"}
+  ],
+  "security": [
+    {"title": "short title", "description": "explanation", "fix": "suggestion"}
+  ],
+  "bestPractices": [
+    {"title": "short title", "description": "explanation"}
+  ],
+  "positives": [
+    "thing done well 1", "thing done well 2"
+  ],
+  "quickWins": [
+    "quick improvement 1", "quick improvement 2"
+  ]
+}
+
+Be thorough but concise. If a category has no issues, return an empty array. Score 10 means perfect production code.`;
+
+  try {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 2000,
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+
+    if (!response.ok) {
+      const err = await response.json();
+      throw new Error(err.error?.message || `API error ${response.status}`);
+    }
+
+    const data = await response.json();
+    let text = data.content[0].text.trim();
+
+    // Strip markdown if present
+    text = text.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/i, '').trim();
+
+    const result = JSON.parse(text);
+    const now = new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+
+    // Save to history
+    reviewHistory.push({ code, result, lang: result.language, score: result.score, time: now });
+    if (reviewHistory.length > 10) reviewHistory.shift();
+    localStorage.setItem('cs_history', JSON.stringify(reviewHistory));
+    updateHistory();
+
+    renderResults(result, result.language, now);
+
+  } catch(e) {
+    showError(e.message.includes('401') ? 'Invalid API key. Check it and try again.' :
+              e.message.includes('429') ? 'Rate limit hit. Wait a moment and try again.' :
+              `Error: ${e.message}`);
+  }
+
+  btn.classList.remove('loading');
+  btn.disabled = false;
+}
+
+function showLoading() {
+  document.getElementById('reviewMeta').textContent = 'Analyzing…';
+  document.getElementById('resultsWrap').innerHTML = `
+    <div style="padding:8px;">
+      ${[100,80,90,70,85,60,75].map(w => `<div class="skeleton" style="width:${w}%;margin-bottom:12px;height:${w>85?60:16}px;"></div>`).join('')}
+    </div>`;
+}
+
+function showError(msg) {
+  document.getElementById('resultsWrap').innerHTML = `<div class="error-box">⚠️ ${msg}</div>`;
+  document.getElementById('reviewMeta').textContent = 'Error';
+}
+
+function scoreColor(s) {
+  if (s >= 8) return '#00d4aa';
+  if (s >= 6) return '#ffd166';
+  if (s >= 4) return '#ff8c42';
+  return '#ff5c5c';
+}
+
+function renderResults(r, lang, time) {
+  document.getElementById('reviewMeta').textContent = `${lang} · ${time}`;
+
+  const sc = r.score;
+  const color = scoreColor(sc);
+  const circumference = 2 * Math.PI * 28;
+  const offset = circumference - (sc / 10) * circumference;
+
+  const gradeColor = {'A':'#00d4aa','B':'#58b4ff','C':'#ffd166','D':'#ff8c42','F':'#ff5c5c'}[r.grade] || '#6b6b80';
+
+  let html = `
+    <div class="score-card">
+      <div class="score-ring">
+        <svg width="72" height="72" viewBox="0 0 72 72">
+          <circle class="ring-bg" cx="36" cy="36" r="28"/>
+          <circle class="ring-fill" cx="36" cy="36" r="28"
+            stroke="${color}"
+            stroke-dasharray="${circumference}"
+            stroke-dashoffset="${offset}"/>
+        </svg>
+        <div class="score-number" style="color:${color}">${sc}</div>
+      </div>
+      <div class="score-info">
+        <h3>${r.language} Code Review</h3>
+        <p>${r.summary}</p>
+        <div class="score-badges">
+          <span class="score-badge" style="color:${gradeColor};border-color:${gradeColor}">Grade ${r.grade}</span>
+          ${r.bugs.length ? `<span class="score-badge" style="color:var(--red);border-color:var(--red)">${r.bugs.length} bug${r.bugs.length>1?'s':''}</span>` : ''}
+          ${r.security.length ? `<span class="score-badge" style="color:var(--purple);border-color:var(--purple)">${r.security.length} security</span>` : ''}
+          ${r.positives.length ? `<span class="score-badge" style="color:var(--accent);border-color:var(--accent)">${r.positives.length} strengths</span>` : ''}
+        </div>
+      </div>
+    </div>`;
+
+  // Sections
+  const sections = [
+    { key: 'bugs', icon: '🐛', title: 'Bugs & Errors', color: 'var(--red)', type: 'bug' },
+    { key: 'security', icon: '🔒', title: 'Security Issues', color: 'var(--purple)', type: 'bug' },
+    { key: 'performance', icon: '⚡', title: 'Performance', color: 'var(--yellow)', type: 'warning' },
+    { key: 'bestPractices', icon: '📐', title: 'Best Practices', color: 'var(--blue)', type: 'info' },
+  ];
+
+  sections.forEach(({ key, icon, title, color, type }, i) => {
+    const items = r[key] || [];
+    const id = `sec_${key}`;
+    html += `
+      <div class="review-section">
+        <div class="section-header" onclick="toggleSection('${id}')">
+          <span class="section-icon">${icon}</span>
+          <span class="section-title" style="color:${items.length?'var(--text)':'var(--muted)'}">${title}</span>
+          <span class="section-count">${items.length}</span>
+          <span class="section-chevron ${items.length?'open':''}" id="${id}_chev">▾</span>
+        </div>
+        <div class="section-body ${items.length?'open':''}" id="${id}">
+          ${items.length === 0
+            ? `<p style="font-size:13px;color:var(--muted);padding:4px 0">No issues found ✓</p>`
+            : items.map(item => `
+              <div class="finding ${type}">
+                <strong>${item.severity ? `[${item.severity.toUpperCase()}] ` : ''}${item.title}</strong>
+                ${item.description}
+                ${item.fix ? `<div style="margin-top:6px;font-size:12px;color:var(--muted)">💡 <em>${item.fix}</em></div>` : ''}
+              </div>`).join('')
+          }
+        </div>
+      </div>`;
+  });
+
+  // Positives
+  if (r.positives?.length) {
+    html += `
+      <div class="review-section">
+        <div class="section-header" onclick="toggleSection('sec_pos')">
+          <span class="section-icon">✅</span>
+          <span class="section-title">What's Good</span>
+          <span class="section-count">${r.positives.length}</span>
+          <span class="section-chevron open" id="sec_pos_chev">▾</span>
+        </div>
+        <div class="section-body open" id="sec_pos">
+          ${r.positives.map(p => `<div class="finding good">${p}</div>`).join('')}
+        </div>
+      </div>`;
+  }
+
+  // Quick wins
+  if (r.quickWins?.length) {
+    html += `
+      <div class="review-section">
+        <div class="section-header" onclick="toggleSection('sec_qw')">
+          <span class="section-icon">🚀</span>
+          <span class="section-title">Quick Wins</span>
+          <span class="section-count">${r.quickWins.length}</span>
+          <span class="section-chevron open" id="sec_qw_chev">▾</span>
+        </div>
+        <div class="section-body open" id="sec_qw">
+          ${r.quickWins.map(q => `<div class="finding info">${q}</div>`).join('')}
+        </div>
+      </div>`;
+  }
+
+  document.getElementById('resultsWrap').innerHTML = html;
+}
+
+function toggleSection(id) {
+  const body = document.getElementById(id);
+  const chev = document.getElementById(id + '_chev');
+  body.classList.toggle('open');
+  chev.classList.toggle('open');
+}
+</script>
+</body>
+</html>
