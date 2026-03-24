@@ -320,6 +320,26 @@ textarea#code::-webkit-scrollbar-thumb{background:rgba(255,255,255,.07);border-r
   .results{border-top:1px solid var(--border);}
   .statusbar{grid-column:1;}
 }
+
+/* ── DROPDOWNS & CONTEXT MENU ── */
+.dropdown,.ctx{
+  position:fixed;z-index:200;
+  background:var(--bg2);
+  border:1px solid var(--border2);
+  border-radius:8px;
+  padding:4px;
+  box-shadow:0 12px 40px rgba(0,0,0,.6);
+  display:none;min-width:200px;
+}
+.dropdown.open,.ctx.open{display:block;}
+.dd-item{
+  padding:7px 12px;border-radius:5px;
+  font-size:12px;color:var(--text);cursor:pointer;
+  transition:background .1s;letter-spacing:.1px;
+}
+.dd-item:hover{background:rgba(255,255,255,.08);color:var(--accent);}
+.dd-sep{height:1px;background:var(--border);margin:4px 0;}
+
 </style>
 </head>
 <body>
@@ -340,11 +360,41 @@ textarea#code::-webkit-scrollbar-thumb{background:rgba(255,255,255,.07);border-r
   </div>
 </div>
 
+<!-- Dropdowns -->
+<div class="dropdown" id="dd-file">
+  <div class="dd-item" onclick="insertSample('js')">⚡ Insert JavaScript sample</div>
+  <div class="dd-item" onclick="insertSample('py')">🐍 Insert Python sample</div>
+  <div class="dd-item" onclick="insertSample('java')">☕ Insert Java sample</div>
+  <div class="dd-item" onclick="insertSample('cpp')">🔧 Insert C++ sample</div>
+  <div class="dd-sep"></div>
+  <div class="dd-item" onclick="clearEditor()">🗑 Clear Editor</div>
+  <div class="dd-item" onclick="copyCode()">📋 Copy Code</div>
+</div>
+<div class="dropdown" id="dd-edit">
+  <div class="dd-item" onclick="document.getElementById('code').select();closeAllDD()">Select All</div>
+  <div class="dd-item" onclick="formatCode()">✨ Auto-indent</div>
+  <div class="dd-sep"></div>
+  <div class="dd-item" onclick="document.getElementById('code').focus();closeAllDD()">Focus Editor</div>
+</div>
+<div class="dropdown" id="dd-view">
+  <div class="dd-item" onclick="toggleWrap()">↩ Toggle Word Wrap</div>
+  <div class="dd-item" onclick="changeFontSize(1)">A+ Increase Font</div>
+  <div class="dd-item" onclick="changeFontSize(-1)">A- Decrease Font</div>
+</div>
+<div class="ctx" id="ctx">
+  <div class="dd-item" onclick="insertSample('js')">⚡ JavaScript sample</div>
+  <div class="dd-item" onclick="insertSample('py')">🐍 Python sample</div>
+  <div class="dd-item" onclick="insertSample('java')">☕ Java sample</div>
+  <div class="dd-sep"></div>
+  <div class="dd-item" onclick="copyCode()">📋 Copy code</div>
+  <div class="dd-item" onclick="clearEditor()">🗑 Clear editor</div>
+</div>
+
 <!-- Menubar -->
 <div class="menubar">
-  <div class="mi">File</div>
-  <div class="mi">Edit</div>
-  <div class="mi">View</div>
+  <div class="mi" onclick="toggleDD(event,'dd-file')">File</div>
+  <div class="mi" onclick="toggleDD(event,'dd-edit')">Edit</div>
+  <div class="mi" onclick="toggleDD(event,'dd-view')">View</div>
   <div class="mi accent" onclick="doAnalyze()">⚡ Analyze</div>
   <div class="mb-right">
     <div class="conn-dot" id="connDot"></div>
@@ -831,6 +881,178 @@ function togSec(head){
   body.classList.toggle('op');
   chev.classList.toggle('op');
 }
+
+// ── SAMPLES ───────────────────────────────────────────────────────────────
+const SAMPLES = {
+  js: `// JavaScript — finds duplicates (has O(n²) + SQL injection issues)
+function findDuplicates(arr) {
+  const duplicates = [];
+  for (let i = 0; i < arr.length; i++) {
+    for (let j = i + 1; j < arr.length; j++) {
+      if (arr[i] === arr[j] && !duplicates.includes(arr[i])) {
+        duplicates.push(arr[i]);
+      }
+    }
+  }
+  return duplicates;
+}
+
+function getUser(username) {
+  const query = "SELECT * FROM users WHERE name = '" + username + "'";
+  return db.execute(query); // SQL injection!
+}`,
+
+  py: `# Python — insecure password storage + missing error handling
+import hashlib
+
+def store_password(password):
+    hashed = hashlib.md5(password.encode()).hexdigest()  # MD5 is insecure!
+    db.execute(f"INSERT INTO users VALUES ('{hashed}')")  # SQL injection
+    return hashed
+
+def divide(a, b):
+    return a / b  # No ZeroDivisionError handling
+
+class UserManager:
+    users = []  # Mutable class variable - shared across instances!
+    def add_user(self, user):
+        self.users.append(user)`,
+
+  java: `// Java — resource leak + null pointer issues
+public class FileProcessor {
+    public String readFile(String path) throws Exception {
+        FileReader reader = new FileReader(path); // Never closed!
+        BufferedReader br = new BufferedReader(reader);
+        String line = br.readLine();
+        return line.toUpperCase(); // NPE if file is empty!
+    }
+    
+    public int divide(int a, int b) {
+        return a / b; // No ArithmeticException handling
+    }
+}`,
+
+  cpp: `// C++ — memory leaks + buffer overflow
+#include <iostream>
+#include <cstring>
+using namespace std;
+
+void riskyFunction(const char* input) {
+    char buffer[10];
+    strcpy(buffer, input); // Buffer overflow if input > 10 chars!
+}
+
+int* createArray(int size) {
+    int* arr = new int[size];
+    return arr; // Memory never freed — leak!
+}
+
+int main() {
+    int* data = createArray(100);
+    riskyFunction("this input is way too long and will overflow");
+    return 0;
+}`
+};
+
+function insertSample(lang) {
+  const code = document.getElementById('code');
+  code.value = SAMPLES[lang] || SAMPLES.js;
+  updateLineNums();
+  updateCharCount();
+  autoDetectLang();
+  closeAllDD();
+}
+
+function clearEditor() {
+  document.getElementById('code').value = '';
+  updateLineNums();
+  updateCharCount();
+  closeAllDD();
+}
+
+function copyCode() {
+  const code = document.getElementById('code').value;
+  navigator.clipboard.writeText(code).then(()=>{
+    const btn = document.getElementById('runBtn');
+    const orig = btn.querySelector('.rl').textContent;
+    btn.querySelector('.rl').textContent = '✓ Copied!';
+    setTimeout(()=>{ btn.querySelector('.rl').textContent = orig; }, 1500);
+  });
+  closeAllDD();
+}
+
+function formatCode() {
+  const ta = document.getElementById('code');
+  const lines = ta.value.split('\n');
+  let indent = 0;
+  const formatted = lines.map(line => {
+    const trimmed = line.trim();
+    if(!trimmed) return '';
+    if(trimmed.match(/^[}\])]/)  ) indent = Math.max(0, indent - 1);
+    const result = '  '.repeat(indent) + trimmed;
+    if(trimmed.match(/[{\[(]\s*$/)) indent++;
+    return result;
+  });
+  ta.value = formatted.join('\n');
+  updateLineNums();
+  closeAllDD();
+}
+
+let wordWrap = false;
+function toggleWrap() {
+  wordWrap = !wordWrap;
+  document.getElementById('code').style.whiteSpace = wordWrap ? 'pre-wrap' : 'pre';
+  closeAllDD();
+}
+
+let fontSize = 13;
+function changeFontSize(delta) {
+  fontSize = Math.min(20, Math.max(10, fontSize + delta));
+  document.getElementById('code').style.fontSize = fontSize + 'px';
+  closeAllDD();
+}
+
+// ── DROPDOWN LOGIC ────────────────────────────────────────────────────────
+function toggleDD(e, id) {
+  e.stopPropagation();
+  const dd = document.getElementById(id);
+  const rect = e.target.getBoundingClientRect();
+  const isOpen = dd.classList.contains('open');
+  closeAllDD();
+  if(!isOpen) {
+    dd.style.top = (rect.bottom + 2) + 'px';
+    dd.style.left = rect.left + 'px';
+    dd.classList.add('open');
+  }
+}
+
+function closeAllDD() {
+  document.querySelectorAll('.dropdown,.ctx').forEach(d => d.classList.remove('open'));
+}
+
+// Right-click context menu on editor
+document.getElementById('code').addEventListener('contextmenu', function(e) {
+  e.preventDefault();
+  closeAllDD();
+  const ctx = document.getElementById('ctx');
+  ctx.style.top = e.clientY + 'px';
+  ctx.style.left = e.clientX + 'px';
+  ctx.classList.add('open');
+});
+
+// Close dropdowns on any outside click
+document.addEventListener('click', function(e) {
+  if(!e.target.closest('.dropdown') && !e.target.closest('.ctx') && !e.target.closest('.mi')) {
+    closeAllDD();
+  }
+  // History chip delegation
+  const chip = e.target.closest('.hc');
+  if(chip) {
+    const idx = parseInt(chip.getAttribute('data-idx'), 10);
+    if(!isNaN(idx)) loadFromHist(idx);
+  }
+});
+
 </script>
 </body>
 </html>
