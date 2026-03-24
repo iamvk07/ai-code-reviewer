@@ -57,10 +57,10 @@ body::before{content:'';position:fixed;inset:0;background:repeating-linear-gradi
 /* ── LAYOUT ── */
 .app{
   position:relative;z-index:10;
-  display:grid;
-  grid-template-columns:48px 1fr 400px;
-  height:calc(100vh - 76px);
+  display:flex;
+  height:calc(100vh - 98px);
   min-height:560px;
+  overflow:hidden;
 }
 
 /* ── ACTBAR ── */
@@ -83,7 +83,7 @@ body::before{content:'';position:fixed;inset:0;background:repeating-linear-gradi
 .ai-bot{margin-top:auto;}
 
 /* ── EDITOR ── */
-.editor{display:flex;flex-direction:column;border-right:1px solid var(--border);overflow:hidden;}
+.editor{display:flex;flex-direction:column;border-right:1px solid var(--border);overflow:hidden;flex:1;min-width:0;}
 
 .tabs{height:35px;background:var(--bg1);border-bottom:1px solid var(--border);display:flex;align-items:flex-end;overflow-x:auto;}
 .tabs::-webkit-scrollbar{display:none;}
@@ -168,7 +168,7 @@ textarea#code::-webkit-scrollbar-thumb{background:rgba(255,255,255,.07);border-r
 .no-hist{font-size:10px;color:var(--muted);font-style:italic;}
 
 /* ── RESULTS ── */
-.results{display:flex;flex-direction:column;overflow:hidden;background:var(--bg);}
+.results{display:flex;flex-direction:column;overflow:hidden;background:var(--bg);width:400px;flex-shrink:0;}
 .rh{
   height:35px;background:var(--bg1);border-bottom:1px solid var(--border);
   display:flex;align-items:center;padding:0 14px;gap:8px;flex-shrink:0;
@@ -289,7 +289,7 @@ textarea#code::-webkit-scrollbar-thumb{background:rgba(255,255,255,.07);border-r
 .statusbar{
   background:#00e5b0;height:22px;
   display:flex;align-items:center;padding:0 12px;gap:16px;
-  grid-column:1/4;
+  position:fixed;bottom:0;left:0;right:0;z-index:30;
 }
 .sbi{font-size:10px;color:rgba(0,0,0,.65);display:flex;align-items:center;gap:4px;letter-spacing:.2px;}
 .sbi strong{color:#000;font-weight:700;}
@@ -339,6 +339,50 @@ textarea#code::-webkit-scrollbar-thumb{background:rgba(255,255,255,.07);border-r
 }
 .dd-item:hover{background:rgba(255,255,255,.08);color:var(--accent);}
 .dd-sep{height:1px;background:var(--border);margin:4px 0;}
+
+
+/* ── SIDE PANEL ── */
+.side-panel{
+  width:220px;background:var(--bg1);border-right:1px solid var(--border);
+  overflow-y:auto;flex-shrink:0;
+}
+.side-panel::-webkit-scrollbar{width:3px;}
+.side-panel::-webkit-scrollbar-thumb{background:rgba(255,255,255,.07);}
+.panel-content{padding:12px;}
+.panel-title{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1.2px;margin-bottom:8px;font-weight:600;}
+.panel-desc{font-size:11px;color:var(--muted);margin-bottom:12px;line-height:1.5;}
+.sample-item{
+  display:flex;align-items:center;gap:10px;
+  padding:8px 10px;border-radius:8px;cursor:pointer;
+  transition:background .15s;margin-bottom:4px;
+  border:1px solid transparent;
+}
+.sample-item:hover{background:rgba(255,255,255,.06);border-color:var(--border2);}
+.sample-lang{width:32px;height:32px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex-shrink:0;}
+.sample-info{}
+.sample-name{font-size:12px;font-weight:600;font-family:var(--sans);}
+.sample-sub{font-size:10px;color:var(--muted2);margin-top:1px;}
+.panel-divider{height:1px;background:var(--border);margin:10px 0;}
+.panel-action{font-size:11px;color:var(--muted2);padding:6px 8px;border-radius:6px;cursor:pointer;transition:all .15s;}
+.panel-action:hover{background:rgba(255,255,255,.06);color:var(--accent);}
+.search-input{
+  width:100%;background:rgba(255,255,255,.05);border:1px solid var(--border2);
+  border-radius:6px;color:var(--text);font-family:var(--mono);font-size:12px;
+  padding:7px 10px;outline:none;margin-bottom:8px;
+}
+.search-input:focus{border-color:var(--accent);}
+.search-meta{font-size:10px;color:var(--muted2);margin-bottom:8px;min-height:16px;}
+.hist-entry{
+  padding:8px 10px;border-radius:8px;cursor:pointer;
+  border:1px solid var(--border);margin-bottom:6px;
+  transition:border-color .15s;
+}
+.hist-entry:hover{border-color:var(--accent);}
+.hist-lang{font-size:11px;font-weight:600;color:var(--accent);}
+.hist-score{font-size:10px;color:var(--muted2);}
+.hist-time{font-size:10px;color:var(--muted);}
+.no-hist-msg{font-size:11px;color:var(--muted);font-style:italic;text-align:center;padding:20px 0;}
+/* Update app grid to accommodate side panel */
 
 </style>
 </head>
@@ -407,11 +451,65 @@ textarea#code::-webkit-scrollbar-thumb{background:rgba(255,255,255,.07);border-r
 
   <!-- Activity bar -->
   <div class="actbar">
-    <div class="ai on">📁</div>
-    <div class="ai">🔍</div>
-    <div class="ai">🕐</div>
+    <div class="ai on" id="actExplorer" onclick="actSwitch('explorer')" title="Insert Sample Code">📁</div>
+    <div class="ai" id="actSearch" onclick="actSwitch('search')" title="Search in Code">🔍</div>
+    <div class="ai" id="actHistory" onclick="actSwitch('history')" title="Review History">🕐</div>
     <div class="ai-bot">
-      <div class="ai" onclick="window.open('https://github.com/iamvk07/ai-code-reviewer','_blank')" title="View source on GitHub">🐙</div>
+      <div class="ai" onclick="window.open('https://github.com/iamvk07/ai-code-reviewer','_blank')" title="View on GitHub">🐙</div>
+    </div>
+  </div>
+
+  <!-- Side panel - shown when activity icon clicked -->
+  <div class="side-panel" id="sidePanel" style="display:none;">
+    <!-- Explorer panel -->
+    <div id="panelExplorer" class="panel-content">
+      <div class="panel-title">SAMPLE CODE</div>
+      <div class="panel-desc">Insert a sample with known issues to test CodeSense</div>
+      <div class="sample-item" onclick="insertSample('js');closePanel()">
+        <div class="sample-lang" style="background:#f1e05a;color:#000">JS</div>
+        <div class="sample-info">
+          <div class="sample-name">JavaScript</div>
+          <div class="sample-sub">SQL injection + O(n²) bug</div>
+        </div>
+      </div>
+      <div class="sample-item" onclick="insertSample('py');closePanel()">
+        <div class="sample-lang" style="background:#3572a5;color:#fff">PY</div>
+        <div class="sample-info">
+          <div class="sample-name">Python</div>
+          <div class="sample-sub">Insecure MD5 + shared state</div>
+        </div>
+      </div>
+      <div class="sample-item" onclick="insertSample('java');closePanel()">
+        <div class="sample-lang" style="background:#b07219;color:#fff">JV</div>
+        <div class="sample-info">
+          <div class="sample-name">Java</div>
+          <div class="sample-sub">Resource leak + null pointer</div>
+        </div>
+      </div>
+      <div class="sample-item" onclick="insertSample('cpp');closePanel()">
+        <div class="sample-lang" style="background:#f34b7d;color:#fff">C++</div>
+        <div class="sample-info">
+          <div class="sample-name">C++</div>
+          <div class="sample-sub">Buffer overflow + memory leak</div>
+        </div>
+      </div>
+      <div class="panel-divider"></div>
+      <div class="panel-action" onclick="clearEditor();closePanel()">🗑 Clear Editor</div>
+      <div class="panel-action" onclick="copyCode()">📋 Copy Code</div>
+    </div>
+    <!-- Search panel -->
+    <div id="panelSearch" class="panel-content" style="display:none;">
+      <div class="panel-title">SEARCH IN CODE</div>
+      <input class="search-input" id="searchInput" placeholder="Search..." oninput="doSearch()" onkeydown="if(event.key==='Enter')nextMatch()"/>
+      <div class="search-meta" id="searchMeta"></div>
+      <div class="panel-action" onclick="nextMatch()">↓ Next Match</div>
+      <div class="panel-action" onclick="prevMatch()">↑ Prev Match</div>
+      <div class="panel-action" onclick="clearSearch()">✕ Clear</div>
+    </div>
+    <!-- History panel -->
+    <div id="panelHistory" class="panel-content" style="display:none;">
+      <div class="panel-title">REVIEW HISTORY</div>
+      <div id="histList"></div>
     </div>
   </div>
 
@@ -1050,6 +1148,143 @@ document.addEventListener('click', function(e) {
   if(chip) {
     const idx = parseInt(chip.getAttribute('data-idx'), 10);
     if(!isNaN(idx)) loadFromHist(idx);
+  }
+});
+
+
+// ── ACTIVITY BAR ─────────────────────────────────────────────────────────
+let activePanel = null;
+
+function actSwitch(panel) {
+  const panels = ['explorer','search','history'];
+  const icons = {explorer:'actExplorer',search:'actSearch',history:'actHistory'};
+  const panelEls = {explorer:'panelExplorer',search:'panelSearch',history:'panelHistory'};
+  const sidePanel = document.getElementById('sidePanel');
+
+  if(activePanel === panel) {
+    // Toggle off
+    sidePanel.style.display = 'none';
+    activePanel = null;
+    document.querySelectorAll('.ai').forEach(i=>i.classList.remove('on'));
+    return;
+  }
+
+  // Show side panel
+  sidePanel.style.display = 'block';
+  activePanel = panel;
+
+  // Update active icon
+  document.querySelectorAll('.ai').forEach(i=>i.classList.remove('on'));
+  document.getElementById(icons[panel]).classList.add('on');
+
+  // Show correct panel content
+  panels.forEach(p=>{
+    const el = document.getElementById('panel'+p.charAt(0).toUpperCase()+p.slice(1));
+    if(el) el.style.display = p===panel ? 'block' : 'none';
+  });
+
+  // Refresh history list when history panel opens
+  if(panel === 'history') renderHistList();
+  // Focus search when search opens
+  if(panel === 'search') setTimeout(()=>document.getElementById('searchInput').focus(), 50);
+}
+
+function closePanel() {
+  document.getElementById('sidePanel').style.display = 'none';
+  activePanel = null;
+  document.querySelectorAll('.ai').forEach(i=>i.classList.remove('on'));
+  document.getElementById('actExplorer').classList.add('on');
+}
+
+// ── SEARCH ────────────────────────────────────────────────────────────────
+let searchMatches = [];
+let searchIdx = 0;
+
+function doSearch() {
+  const query = document.getElementById('searchInput').value;
+  const meta = document.getElementById('searchMeta');
+  searchMatches = [];
+  searchIdx = 0;
+
+  if(!query.trim()) {
+    meta.textContent = '';
+    return;
+  }
+
+  const code = document.getElementById('code').value;
+  const lower = code.toLowerCase();
+  const qLower = query.toLowerCase();
+  let pos = 0;
+  while((pos = lower.indexOf(qLower, pos)) !== -1) {
+    searchMatches.push(pos);
+    pos++;
+  }
+
+  if(searchMatches.length) {
+    meta.textContent = searchMatches.length + ' match' + (searchMatches.length !== 1 ? 'es' : '');
+    meta.style.color = 'var(--accent)';
+    goToMatch(0);
+  } else {
+    meta.textContent = 'No matches';
+    meta.style.color = 'var(--red)';
+  }
+}
+
+function goToMatch(idx) {
+  if(!searchMatches.length) return;
+  searchIdx = idx;
+  const ta = document.getElementById('code');
+  const pos = searchMatches[idx];
+  const query = document.getElementById('searchInput').value;
+  ta.focus();
+  ta.setSelectionRange(pos, pos + query.length);
+  // Scroll into view
+  const lines = ta.value.substring(0, pos).split('\n');
+  const lineH = parseFloat(getComputedStyle(ta).lineHeight);
+  ta.scrollTop = (lines.length - 3) * lineH;
+  document.getElementById('searchMeta').textContent =
+    (idx+1) + ' of ' + searchMatches.length + ' matches';
+}
+
+function nextMatch() {
+  if(!searchMatches.length) return;
+  goToMatch((searchIdx + 1) % searchMatches.length);
+}
+
+function prevMatch() {
+  if(!searchMatches.length) return;
+  goToMatch((searchIdx - 1 + searchMatches.length) % searchMatches.length);
+}
+
+function clearSearch() {
+  document.getElementById('searchInput').value = '';
+  document.getElementById('searchMeta').textContent = '';
+  searchMatches = [];
+}
+
+// ── HISTORY LIST (side panel) ─────────────────────────────────────────────
+function renderHistList() {
+  const el = document.getElementById('histList');
+  if(!HIST.length) {
+    el.innerHTML = '<div class="no-hist-msg">No reviews yet.<br>Run an analysis first.</div>';
+    return;
+  }
+  el.innerHTML = [...HIST].reverse().map((h,i)=>{
+    const realIdx = HIST.length - 1 - i;
+    return `<div class="hist-entry" data-idx="${realIdx}">
+      <div class="hist-lang">${h.lang} · ${h.score}/10</div>
+      <div class="hist-score">${scoreGrade(h.score)} — ${h.result?.summary?.substring(0,40)||''}...</div>
+      <div class="hist-time">${h.time}</div>
+    </div>`;
+  }).join('');
+}
+
+// Add click handler for hist-entry (in addition to .hc chips)
+document.addEventListener('click', function(e) {
+  const entry = e.target.closest('.hist-entry');
+  if(entry) {
+    const idx = parseInt(entry.getAttribute('data-idx'), 10);
+    if(!isNaN(idx)) { loadFromHist(idx); closePanel(); }
   }
 });
 
