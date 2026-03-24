@@ -3,745 +3,1273 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CodeSense — AI Code Reviewer</title>
-<link href="https://fonts.googleapis.com/css2?family=Fragment+Mono:ital@0;1&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<title>CodeSense — AI Code Review Engine</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Syne:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
+/* ── TOKENS ──────────────────────────────────────────────────────────── */
 :root {
-  --bg: #0c0c0e;
-  --surface: #131316;
-  --card: #1a1a1f;
-  --border: #2a2a32;
-  --border-light: #353540;
-  --accent: #00d4aa;
-  --accent-dim: rgba(0,212,170,0.12);
-  --accent-glow: rgba(0,212,170,0.3);
-  --red: #ff5c5c;
-  --yellow: #ffd166;
-  --blue: #58b4ff;
-  --purple: #b794f4;
-  --text: #e8e8f0;
-  --muted: #6b6b80;
-  --mono: 'Fragment Mono', monospace;
-  --sans: 'Outfit', sans-serif;
+  --bg:        #080b10;
+  --bg1:       #0c1018;
+  --bg2:       #111720;
+  --bg3:       #161e2a;
+  --border:    rgba(255,255,255,.06);
+  --border2:   rgba(255,255,255,.1);
+  --accent:    #00e5b0;
+  --accent2:   #00b8ff;
+  --red:       #ff4d6a;
+  --yellow:    #ffd166;
+  --purple:    #c084fc;
+  --orange:    #fb923c;
+  --green:     #00e5b0;
+  --text:      #e2eaf5;
+  --muted:     #4a5568;
+  --muted2:    #718096;
+  --mono:      'JetBrains Mono', monospace;
+  --sans:      'Syne', sans-serif;
+  --radius:    10px;
+  --glow:      0 0 40px rgba(0,229,176,.12);
 }
 
-* { margin: 0; padding: 0; box-sizing: border-box; }
-
-body {
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--sans);
-  min-height: 100vh;
-  overflow-x: hidden;
+/* ── RESET ───────────────────────────────────────────────────────────── */
+*{margin:0;padding:0;box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:var(--mono);
+  min-height:100vh;
+  overflow-x:hidden;
+  cursor:default;
 }
 
-/* Ambient background */
-body::before {
-  content: '';
-  position: fixed;
-  top: -200px; left: 50%;
-  transform: translateX(-50%);
-  width: 800px; height: 500px;
-  background: radial-gradient(ellipse, rgba(0,212,170,0.06) 0%, transparent 70%);
-  pointer-events: none;
-  z-index: 0;
+/* ── SCANLINE OVERLAY ────────────────────────────────────────────────── */
+body::before{
+  content:'';
+  position:fixed;inset:0;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.03) 2px,rgba(0,0,0,.03) 4px);
+  pointer-events:none;z-index:999;
 }
 
-/* ── HEADER ── */
-header {
-  position: relative; z-index: 10;
-  padding: 20px 40px;
-  display: flex; align-items: center; justify-content: space-between;
-  border-bottom: 1px solid var(--border);
-  backdrop-filter: blur(20px);
-  background: rgba(12,12,14,0.8);
+/* ── AMBIENT GLOW ────────────────────────────────────────────────────── */
+.ambient{
+  position:fixed;pointer-events:none;z-index:0;border-radius:50%;filter:blur(100px);
 }
-.logo {
-  display: flex; align-items: center; gap: 10px;
-}
-.logo-icon {
-  width: 32px; height: 32px;
-  background: var(--accent);
-  border-radius: 8px;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 16px;
-}
-.logo-text {
-  font-size: 18px; font-weight: 700;
-  letter-spacing: -0.3px;
-}
-.logo-text span { color: var(--accent); }
-.logo-by {
-  font-size: 11px; color: var(--muted);
-  font-family: var(--mono);
-  margin-left: 4px;
-}
-.header-right { display: flex; align-items: center; gap: 12px; }
-.status-dot {
-  width: 8px; height: 8px; border-radius: 50%;
-  background: var(--muted);
-  transition: background 0.3s;
-}
-.status-dot.active { background: var(--accent); box-shadow: 0 0 8px var(--accent-glow); }
-.status-text { font-size: 12px; color: var(--muted); font-family: var(--mono); }
+.amb1{width:600px;height:600px;background:rgba(0,229,176,.05);top:-200px;left:-200px;}
+.amb2{width:500px;height:500px;background:rgba(0,184,255,.04);bottom:-150px;right:-150px;}
+.amb3{width:300px;height:300px;background:rgba(192,132,252,.03);top:50%;left:50%;transform:translate(-50%,-50%);}
 
-/* ── MAIN LAYOUT ── */
-.app {
-  position: relative; z-index: 10;
-  max-width: 1400px; margin: 0 auto;
-  padding: 28px 40px;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 24px;
-  min-height: calc(100vh - 73px);
+/* ── TITLEBAR ────────────────────────────────────────────────────────── */
+.titlebar{
+  position:relative;z-index:10;
+  height:44px;
+  background:var(--bg1);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;
+  padding:0 20px;
+  gap:8px;
+  user-select:none;
+}
+.tb-dots{display:flex;gap:6px;margin-right:12px;}
+.tb-dot{width:12px;height:12px;border-radius:50%;}
+.tb-dot.r{background:#ff5f57;}
+.tb-dot.y{background:#ffbd2e;}
+.tb-dot.g{background:#28c840;}
+.tb-title{
+  flex:1;text-align:center;
+  font-size:11px;color:var(--muted2);
+  letter-spacing:.5px;
+}
+.tb-badge{
+  font-size:10px;
+  background:rgba(0,229,176,.1);
+  color:var(--accent);
+  border:1px solid rgba(0,229,176,.2);
+  padding:2px 8px;border-radius:20px;
+  letter-spacing:.3px;
 }
 
-/* ── PANEL ── */
-.panel {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  overflow: hidden;
-  display: flex; flex-direction: column;
+/* ── MENUBAR ─────────────────────────────────────────────────────────── */
+.menubar{
+  position:relative;z-index:10;
+  height:36px;
+  background:var(--bg1);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;
+  padding:0 20px;gap:4px;
 }
-.panel-header {
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--border);
-  display: flex; align-items: center; justify-content: space-between;
-  background: var(--surface);
+.menu-item{
+  font-size:11px;color:var(--muted2);
+  padding:4px 10px;border-radius:4px;
+  cursor:pointer;transition:all .15s;
+  letter-spacing:.3px;
 }
-.panel-title {
-  font-size: 12px; font-weight: 600;
-  text-transform: uppercase; letter-spacing: 1.2px;
-  color: var(--muted);
-  font-family: var(--mono);
-  display: flex; align-items: center; gap: 8px;
-}
-.panel-title .dot {
-  width: 6px; height: 6px; border-radius: 50%;
-  background: var(--accent);
+.menu-item:hover{background:rgba(255,255,255,.06);color:var(--text);}
+.menu-sep{width:1px;height:16px;background:var(--border);margin:0 4px;}
+.menu-right{margin-left:auto;display:flex;align-items:center;gap:8px;}
+.status-dot{width:6px;height:6px;border-radius:50%;background:var(--muted);}
+.status-dot.on{background:var(--accent);box-shadow:0 0 6px var(--accent);}
+.status-txt{font-size:10px;color:var(--muted2);}
+
+/* ── LAYOUT ──────────────────────────────────────────────────────────── */
+.workspace{
+  position:relative;z-index:10;
+  display:grid;
+  grid-template-columns:52px 1fr 420px;
+  grid-template-rows:1fr 24px;
+  height:calc(100vh - 80px);
+  min-height:600px;
 }
 
-/* ── API KEY BAR ── */
-.api-bar {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 14px 18px;
-  margin-bottom: 20px;
-  display: flex; align-items: center; gap: 12px;
+/* ── ACTIVITY BAR ────────────────────────────────────────────────────── */
+.actbar{
+  grid-row:1/3;
+  background:var(--bg1);
+  border-right:1px solid var(--border);
+  display:flex;flex-direction:column;
+  align-items:center;
+  padding:12px 0;gap:4px;
 }
-.api-bar label {
-  font-size: 11px; font-weight: 600; color: var(--muted);
-  text-transform: uppercase; letter-spacing: 1px;
-  font-family: var(--mono); white-space: nowrap;
+.act-icon{
+  width:36px;height:36px;border-radius:8px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:16px;cursor:pointer;
+  transition:all .15s;color:var(--muted);
+  position:relative;
 }
-.api-bar input {
-  flex: 1;
-  background: transparent;
-  border: none; outline: none;
-  color: var(--text);
-  font-family: var(--mono);
-  font-size: 13px;
+.act-icon:hover{color:var(--text);background:rgba(255,255,255,.06);}
+.act-icon.active{color:var(--accent);}
+.act-icon.active::before{
+  content:'';position:absolute;left:-12px;top:50%;transform:translateY(-50%);
+  width:3px;height:20px;background:var(--accent);border-radius:0 3px 3px 0;
 }
-.api-bar input::placeholder { color: var(--muted); }
-.api-save-btn {
-  background: var(--accent-dim);
-  border: 1px solid var(--accent);
-  color: var(--accent);
-  padding: 6px 14px; border-radius: 6px;
-  font-size: 12px; font-weight: 600;
-  cursor: pointer; font-family: var(--sans);
-  transition: all 0.2s; white-space: nowrap;
-}
-.api-save-btn:hover { background: var(--accent); color: var(--bg); }
+.act-bottom{margin-top:auto;}
 
-/* ── LEFT PANEL (Editor) ── */
-.editor-wrap {
-  flex: 1; position: relative;
-  display: flex; flex-direction: column;
+/* ── EDITOR PANEL ────────────────────────────────────────────────────── */
+.editor-panel{
+  display:flex;flex-direction:column;
+  border-right:1px solid var(--border);
+  overflow:hidden;
 }
-.lang-bar {
-  padding: 10px 20px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-  display: flex; align-items: center; gap: 8px;
-}
-.lang-pill {
-  font-family: var(--mono); font-size: 11px;
-  padding: 3px 10px; border-radius: 20px;
-  border: 1px solid var(--border-light);
-  color: var(--muted); cursor: pointer;
-  transition: all 0.15s; background: transparent;
-}
-.lang-pill:hover { border-color: var(--accent); color: var(--accent); }
-.lang-pill.active { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
 
-textarea#codeInput {
-  flex: 1; width: 100%;
-  background: transparent;
-  border: none; outline: none; resize: none;
-  color: var(--text);
-  font-family: var(--mono); font-size: 13px;
-  line-height: 1.7; padding: 20px;
-  tab-size: 2;
-  min-height: 380px;
+/* Tab bar */
+.tabs{
+  height:36px;
+  background:var(--bg1);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:flex-end;
+  overflow-x:auto;flex-shrink:0;
 }
-textarea#codeInput::placeholder { color: var(--muted); }
-textarea#codeInput::-webkit-scrollbar { width: 6px; }
-textarea#codeInput::-webkit-scrollbar-track { background: transparent; }
-textarea#codeInput::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+.tabs::-webkit-scrollbar{display:none;}
+.tab{
+  display:flex;align-items:center;gap:6px;
+  padding:0 14px;height:34px;
+  font-size:11px;color:var(--muted2);
+  border-right:1px solid var(--border);
+  cursor:pointer;transition:all .15s;
+  white-space:nowrap;flex-shrink:0;
+  border-top:2px solid transparent;
+  background:var(--bg1);
+}
+.tab:hover{color:var(--text);background:var(--bg2);}
+.tab.active{
+  color:var(--text);background:var(--bg);
+  border-top-color:var(--accent);
+}
+.tab-dot{width:6px;height:6px;border-radius:50%;}
+.tab-close{
+  width:14px;height:14px;border-radius:3px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:10px;opacity:0;transition:opacity .15s;
+}
+.tab:hover .tab-close{opacity:1;}
+.tab-close:hover{background:rgba(255,255,255,.1);}
 
-.editor-footer {
-  padding: 14px 20px;
-  border-top: 1px solid var(--border);
-  display: flex; align-items: center; justify-content: space-between;
-  background: var(--surface);
+/* Breadcrumb */
+.breadcrumb{
+  height:28px;
+  background:var(--bg);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;
+  padding:0 16px;gap:4px;
+  font-size:11px;color:var(--muted);
+  flex-shrink:0;
 }
-.line-count { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.bc-sep{color:var(--muted);margin:0 2px;}
+.bc-item{cursor:pointer;}
+.bc-item:hover{color:var(--text);}
+.bc-item.active{color:var(--text);}
 
-.review-btn {
-  background: var(--accent);
-  color: var(--bg);
-  border: none; border-radius: 10px;
-  padding: 11px 28px;
-  font-family: var(--sans); font-size: 14px; font-weight: 700;
-  cursor: pointer; letter-spacing: 0.3px;
-  transition: all 0.2s;
-  display: flex; align-items: center; gap: 8px;
-  position: relative; overflow: hidden;
+/* Code area */
+.code-wrap{
+  flex:1;display:flex;overflow:hidden;
 }
-.review-btn::before {
-  content: '';
-  position: absolute; inset: 0;
-  background: linear-gradient(135deg, rgba(255,255,255,0.15), transparent);
-  opacity: 0; transition: opacity 0.2s;
+.line-nums{
+  padding:16px 0;
+  background:var(--bg);
+  border-right:1px solid var(--border);
+  flex-shrink:0;
+  width:48px;
+  text-align:right;
+  font-size:12px;
+  line-height:1.7;
+  color:var(--muted);
+  user-select:none;
+  overflow:hidden;
 }
-.review-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 24px var(--accent-glow); }
-.review-btn:hover::before { opacity: 1; }
-.review-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
-.review-btn .spinner {
-  width: 14px; height: 14px;
-  border: 2px solid rgba(0,0,0,0.3);
-  border-top-color: var(--bg);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-  display: none;
+.line-num{padding:0 12px;}
+.line-num.active{color:var(--text);}
+.code-editor-area{
+  flex:1;position:relative;overflow:hidden;
+  display:flex;flex-direction:column;
 }
-.review-btn.loading .spinner { display: block; }
-.review-btn.loading .btn-text { opacity: 0.7; }
-@keyframes spin { to { transform: rotate(360deg); } }
+textarea#code{
+  flex:1;
+  background:var(--bg);
+  border:none;outline:none;
+  resize:none;
+  color:var(--text);
+  font-family:var(--mono);
+  font-size:13px;
+  line-height:1.7;
+  padding:16px;
+  tab-size:2;
+  caret-color:var(--accent);
+}
+textarea#code::placeholder{color:var(--muted);font-style:italic;}
+textarea#code::-webkit-scrollbar{width:6px;}
+textarea#code::-webkit-scrollbar-track{background:transparent;}
+textarea#code::-webkit-scrollbar-thumb{background:rgba(255,255,255,.08);border-radius:3px;}
 
-/* ── RIGHT PANEL (Results) ── */
-.results-wrap {
-  flex: 1; overflow-y: auto; padding: 20px;
+/* Bottom toolbar */
+.editor-toolbar{
+  height:40px;
+  background:var(--bg1);
+  border-top:1px solid var(--border);
+  display:flex;align-items:center;
+  padding:0 16px;gap:10px;
+  flex-shrink:0;
 }
-.results-wrap::-webkit-scrollbar { width: 6px; }
-.results-wrap::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+.lang-select{
+  background:rgba(255,255,255,.05);
+  border:1px solid var(--border2);
+  border-radius:6px;
+  color:var(--text);
+  font-family:var(--mono);
+  font-size:11px;
+  padding:4px 8px;
+  cursor:pointer;
+  outline:none;
+}
+.lang-select option{background:var(--bg2);}
+.char-count{font-size:10px;color:var(--muted);margin-left:auto;}
+.analyze-btn{
+  display:flex;align-items:center;gap:8px;
+  background:var(--accent);
+  color:#000;
+  border:none;border-radius:6px;
+  padding:7px 18px;
+  font-family:var(--sans);
+  font-size:13px;font-weight:700;
+  cursor:pointer;
+  transition:all .2s;
+  letter-spacing:-.2px;
+  position:relative;overflow:hidden;
+}
+.analyze-btn::before{
+  content:'';position:absolute;inset:0;
+  background:linear-gradient(135deg,rgba(255,255,255,.2),transparent);
+  opacity:0;transition:opacity .2s;
+}
+.analyze-btn:hover{
+  transform:translateY(-1px);
+  box-shadow:0 6px 24px rgba(0,229,176,.3);
+}
+.analyze-btn:hover::before{opacity:1;}
+.analyze-btn:disabled{
+  opacity:.4;cursor:not-allowed;
+  transform:none;box-shadow:none;
+}
+.analyze-btn .spin{
+  width:13px;height:13px;
+  border:2px solid rgba(0,0,0,.2);
+  border-top-color:#000;
+  border-radius:50%;
+  animation:spin .6s linear infinite;
+  display:none;
+}
+.analyze-btn.loading .spin{display:block;}
+.analyze-btn.loading .btn-label{opacity:.6;}
+@keyframes spin{to{transform:rotate(360deg);}}
+
+/* ── RESULTS PANEL ───────────────────────────────────────────────────── */
+.results-panel{
+  display:flex;flex-direction:column;
+  overflow:hidden;
+  background:var(--bg);
+}
+.results-header{
+  height:36px;
+  background:var(--bg1);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;
+  padding:0 16px;gap:8px;
+  flex-shrink:0;
+}
+.rh-title{font-size:11px;color:var(--muted2);letter-spacing:.5px;text-transform:uppercase;}
+.rh-badge{
+  font-size:10px;padding:2px 7px;border-radius:20px;
+  background:rgba(255,255,255,.06);color:var(--muted2);
+  margin-left:auto;
+}
+.results-tabs{
+  height:32px;
+  background:var(--bg1);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;
+  padding:0 12px;gap:2px;
+  flex-shrink:0;
+}
+.rtab{
+  font-size:11px;padding:4px 12px;border-radius:4px;
+  cursor:pointer;color:var(--muted2);transition:all .15s;
+}
+.rtab:hover{color:var(--text);background:rgba(255,255,255,.05);}
+.rtab.active{color:var(--text);background:rgba(255,255,255,.08);}
+.rtab .badge{
+  font-size:9px;padding:1px 5px;border-radius:10px;
+  margin-left:4px;display:inline-block;
+}
+
+/* Results scroll area */
+.results-scroll{
+  flex:1;overflow-y:auto;padding:16px;
+}
+.results-scroll::-webkit-scrollbar{width:4px;}
+.results-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.06);}
+
+/* API key bar */
+.api-bar{
+  background:var(--bg2);
+  border:1px solid var(--border2);
+  border-radius:var(--radius);
+  padding:12px 14px;
+  display:flex;align-items:center;gap:10px;
+  margin-bottom:14px;
+}
+.api-label{
+  font-size:10px;color:var(--muted2);
+  text-transform:uppercase;letter-spacing:1px;
+  white-space:nowrap;flex-shrink:0;
+}
+.api-input{
+  flex:1;background:transparent;border:none;outline:none;
+  color:var(--text);font-family:var(--mono);font-size:12px;
+  min-width:0;
+}
+.api-input::placeholder{color:var(--muted);}
+.api-connect{
+  background:rgba(0,229,176,.12);
+  border:1px solid rgba(0,229,176,.25);
+  color:var(--accent);
+  padding:5px 12px;border-radius:6px;
+  font-family:var(--mono);font-size:11px;
+  cursor:pointer;transition:all .15s;white-space:nowrap;
+}
+.api-connect:hover{background:rgba(0,229,176,.2);}
 
 /* Empty state */
-.empty-state {
-  display: flex; flex-direction: column;
-  align-items: center; justify-content: center;
-  height: 100%; min-height: 380px;
-  color: var(--muted); text-align: center; gap: 16px;
+.empty{
+  display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  height:300px;gap:16px;text-align:center;
 }
-.empty-icon { font-size: 48px; opacity: 0.4; }
-.empty-state h3 { font-size: 16px; font-weight: 500; color: var(--muted); }
-.empty-state p { font-size: 13px; color: var(--muted); opacity: 0.7; max-width: 260px; line-height: 1.6; }
+.empty-icon{
+  width:64px;height:64px;border-radius:16px;
+  background:rgba(255,255,255,.04);
+  border:1px solid var(--border2);
+  display:flex;align-items:center;justify-content:center;
+  font-size:28px;
+}
+.empty h3{font-family:var(--sans);font-size:15px;color:var(--muted2);font-weight:500;}
+.empty p{font-size:11px;color:var(--muted);line-height:1.7;max-width:240px;}
 
 /* Score card */
-.score-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px; padding: 20px;
-  margin-bottom: 16px;
-  display: flex; align-items: center; gap: 20px;
-  animation: fadeUp 0.4s ease both;
+.score-card{
+  background:var(--bg2);
+  border:1px solid var(--border2);
+  border-radius:var(--radius);
+  padding:20px;margin-bottom:14px;
+  display:grid;
+  grid-template-columns:auto 1fr;
+  gap:20px;align-items:center;
+  animation:slideIn .4s ease;
 }
-@keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes slideIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
 
-.score-ring {
-  position: relative; width: 72px; height: 72px; flex-shrink: 0;
+.score-ring{position:relative;width:80px;height:80px;flex-shrink:0;}
+.score-ring svg{transform:rotate(-90deg);}
+.sr-bg{fill:none;stroke:var(--border2);stroke-width:6;}
+.sr-fill{fill:none;stroke-width:6;stroke-linecap:round;transition:stroke-dashoffset 1.2s cubic-bezier(.4,0,.2,1);}
+.score-val{
+  position:absolute;inset:0;
+  display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
 }
-.score-ring svg { transform: rotate(-90deg); }
-.score-ring .ring-bg { fill: none; stroke: var(--border); stroke-width: 6; }
-.score-ring .ring-fill { fill: none; stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset 1s ease; }
-.score-number {
-  position: absolute; inset: 0;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 20px; font-weight: 800;
-  font-family: var(--mono);
-}
-.score-info h3 { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
-.score-info p { font-size: 13px; color: var(--muted); line-height: 1.5; }
-.score-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-.score-badge {
-  font-size: 11px; font-family: var(--mono);
-  padding: 2px 8px; border-radius: 20px;
-  border: 1px solid;
-}
+.score-num{font-size:22px;font-weight:700;line-height:1;}
+.score-label{font-size:9px;color:var(--muted2);margin-top:1px;letter-spacing:.5px;}
 
-/* Review sections */
-.review-section {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px; margin-bottom: 12px;
-  overflow: hidden;
-  animation: fadeUp 0.4s ease both;
+.score-info h3{font-family:var(--sans);font-size:16px;font-weight:600;margin-bottom:4px;}
+.score-info .verdict{font-size:11px;color:var(--muted2);line-height:1.6;margin-bottom:10px;}
+.score-pills{display:flex;flex-wrap:wrap;gap:6px;}
+.pill{
+  font-size:10px;padding:3px 9px;border-radius:20px;
+  border:1px solid;letter-spacing:.2px;
 }
-.review-section:nth-child(2) { animation-delay: 0.05s; }
-.review-section:nth-child(3) { animation-delay: 0.1s; }
-.review-section:nth-child(4) { animation-delay: 0.15s; }
-.review-section:nth-child(5) { animation-delay: 0.2s; }
-.review-section:nth-child(6) { animation-delay: 0.25s; }
+.pill-green{color:var(--green);border-color:rgba(0,229,176,.3);background:rgba(0,229,176,.08);}
+.pill-red{color:var(--red);border-color:rgba(255,77,106,.3);background:rgba(255,77,106,.08);}
+.pill-yellow{color:var(--yellow);border-color:rgba(255,209,102,.3);background:rgba(255,209,102,.08);}
+.pill-purple{color:var(--purple);border-color:rgba(192,132,252,.3);background:rgba(192,132,252,.08);}
+.pill-blue{color:var(--accent2);border-color:rgba(0,184,255,.3);background:rgba(0,184,255,.08);}
 
-.section-header {
-  padding: 12px 16px;
-  display: flex; align-items: center; gap: 10px;
-  cursor: pointer; user-select: none;
-  transition: background 0.15s;
+/* Finding sections */
+.section{
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  overflow:hidden;
+  margin-bottom:10px;
+  animation:slideIn .4s ease both;
 }
-.section-header:hover { background: rgba(255,255,255,0.03); }
-.section-icon { font-size: 16px; }
-.section-title { font-size: 13px; font-weight: 600; flex: 1; }
-.section-count {
-  font-family: var(--mono); font-size: 11px;
-  padding: 2px 8px; border-radius: 20px;
-  background: var(--border); color: var(--muted);
+.section-head{
+  padding:10px 14px;
+  background:var(--bg2);
+  display:flex;align-items:center;gap:8px;
+  cursor:pointer;user-select:none;
+  transition:background .15s;
 }
-.section-chevron { color: var(--muted); font-size: 12px; transition: transform 0.2s; }
-.section-chevron.open { transform: rotate(180deg); }
-.section-body { padding: 0 16px 14px; display: none; }
-.section-body.open { display: block; }
+.section-head:hover{background:var(--bg3);}
+.sh-icon{font-size:14px;}
+.sh-title{font-size:12px;font-weight:500;flex:1;font-family:var(--sans);}
+.sh-count{
+  font-size:10px;padding:2px 7px;border-radius:20px;
+  background:rgba(255,255,255,.07);color:var(--muted2);
+}
+.sh-chevron{font-size:10px;color:var(--muted);transition:transform .2s;}
+.sh-chevron.open{transform:rotate(180deg);}
+.section-body{display:none;border-top:1px solid var(--border);}
+.section-body.open{display:block;}
 
-.finding {
-  padding: 10px 12px; border-radius: 8px;
-  margin-bottom: 8px; font-size: 13px; line-height: 1.6;
-  border-left: 3px solid;
+/* Finding items */
+.finding{
+  padding:12px 14px;
+  border-bottom:1px solid var(--border);
+  animation:slideIn .3s ease both;
 }
-.finding.bug { background: rgba(255,92,92,0.08); border-color: var(--red); }
-.finding.warning { background: rgba(255,209,102,0.08); border-color: var(--yellow); }
-.finding.info { background: rgba(88,180,255,0.08); border-color: var(--blue); }
-.finding.good { background: rgba(0,212,170,0.08); border-color: var(--accent); }
-.finding strong { display: block; font-size: 12px; margin-bottom: 3px; font-family: var(--mono); }
+.finding:last-child{border-bottom:none;}
+.finding-header{display:flex;align-items:flex-start;gap:8px;margin-bottom:6px;}
+.finding-sev{
+  font-size:9px;font-weight:600;
+  padding:2px 7px;border-radius:4px;
+  text-transform:uppercase;letter-spacing:.5px;
+  flex-shrink:0;margin-top:1px;
+}
+.sev-critical{background:rgba(255,77,106,.15);color:var(--red);}
+.sev-high{background:rgba(251,146,60,.15);color:var(--orange);}
+.sev-medium{background:rgba(255,209,102,.15);color:var(--yellow);}
+.sev-low{background:rgba(0,229,176,.15);color:var(--green);}
+.sev-info{background:rgba(0,184,255,.15);color:var(--accent2);}
+.finding-title{font-size:12px;font-weight:600;line-height:1.4;font-family:var(--sans);}
+.finding-desc{font-size:11px;color:var(--muted2);line-height:1.6;margin-bottom:8px;}
+.finding-fix{
+  background:rgba(0,229,176,.06);
+  border:1px solid rgba(0,229,176,.15);
+  border-radius:6px;
+  padding:8px 10px;
+  font-size:11px;color:var(--muted2);line-height:1.6;
+}
+.finding-fix::before{content:'💡 Fix: ';color:var(--accent);font-weight:600;}
 
-code {
-  background: var(--border);
-  padding: 1px 5px; border-radius: 4px;
-  font-family: var(--mono); font-size: 12px;
+/* Positive items */
+.positive{
+  padding:10px 14px;
+  border-bottom:1px solid var(--border);
+  font-size:11px;color:var(--muted2);
+  line-height:1.6;
+  display:flex;gap:8px;
+  animation:slideIn .3s ease both;
 }
+.positive::before{content:'✓';color:var(--green);font-weight:700;flex-shrink:0;}
+.positive:last-child{border-bottom:none;}
+
+/* Quick win items */
+.quickwin{
+  padding:10px 14px;
+  border-bottom:1px solid var(--border);
+  font-size:11px;color:var(--muted2);
+  line-height:1.6;
+  display:flex;gap:8px;
+}
+.quickwin::before{content:'→';color:var(--accent2);font-weight:700;flex-shrink:0;}
+.quickwin:last-child{border-bottom:none;}
 
 /* Loading skeleton */
-.skeleton {
-  background: linear-gradient(90deg, var(--border) 25%, var(--border-light) 50%, var(--border) 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.5s infinite;
-  border-radius: 8px; height: 16px; margin-bottom: 8px;
+.skel{
+  background:linear-gradient(90deg,var(--bg2) 25%,var(--bg3) 50%,var(--bg2) 75%);
+  background-size:300% 100%;
+  animation:shimmer 1.4s infinite;
+  border-radius:6px;height:14px;margin-bottom:8px;
 }
-@keyframes shimmer { to { background-position: -200% 0; } }
-
-/* History */
-.history-bar {
-  padding: 10px 20px;
-  border-top: 1px solid var(--border);
-  background: var(--surface);
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-}
-.history-label { font-size: 11px; color: var(--muted); font-family: var(--mono); white-space: nowrap; }
-.history-chip {
-  font-size: 11px; font-family: var(--mono);
-  padding: 3px 10px; border-radius: 20px;
-  background: var(--border); color: var(--muted);
-  cursor: pointer; border: 1px solid transparent;
-  transition: all 0.15s; white-space: nowrap;
-}
-.history-chip:hover { border-color: var(--accent); color: var(--accent); }
+@keyframes shimmer{to{background-position:-300% 0;}}
 
 /* Error */
-.error-box {
-  background: rgba(255,92,92,0.08);
-  border: 1px solid rgba(255,92,92,0.3);
-  border-radius: 10px; padding: 14px 16px;
-  font-size: 13px; color: var(--red); line-height: 1.6;
-  animation: fadeUp 0.3s ease;
+.error-box{
+  background:rgba(255,77,106,.08);
+  border:1px solid rgba(255,77,106,.2);
+  border-radius:var(--radius);
+  padding:14px;
+  font-size:12px;color:var(--red);
+  line-height:1.6;
 }
 
-@media (max-width: 900px) {
-  .app { grid-template-columns: 1fr; padding: 16px; }
-  header { padding: 16px 20px; }
+/* ── STATUSBAR ────────────────────────────────────────────────────────── */
+.statusbar{
+  grid-column:1/4;
+  height:24px;
+  background:#00e5b0;
+  display:flex;align-items:center;
+  padding:0 12px;gap:16px;
+}
+.sb-item{
+  font-size:10px;color:rgba(0,0,0,.7);
+  display:flex;align-items:center;gap:4px;letter-spacing:.2px;
+}
+.sb-item strong{color:#000;font-weight:600;}
+.sb-right{margin-left:auto;display:flex;gap:16px;}
+
+/* ── HISTORY PANEL ────────────────────────────────────────────────────── */
+.history-bar{
+  background:var(--bg1);
+  border-top:1px solid var(--border);
+  padding:8px 14px;
+  display:flex;align-items:center;gap:8px;
+  overflow-x:auto;flex-shrink:0;
+}
+.history-bar::-webkit-scrollbar{display:none;}
+.hist-label{font-size:10px;color:var(--muted);white-space:nowrap;letter-spacing:.3px;}
+.hist-chip{
+  font-size:10px;padding:3px 10px;border-radius:20px;
+  background:rgba(255,255,255,.05);
+  border:1px solid var(--border2);
+  color:var(--muted2);cursor:pointer;
+  transition:all .15s;white-space:nowrap;flex-shrink:0;
+}
+.hist-chip:hover{border-color:var(--accent);color:var(--accent);}
+
+/* ── CONTEXT MENU ────────────────────────────────────────────────────── */
+.ctx-menu{
+  position:fixed;z-index:100;
+  background:var(--bg2);
+  border:1px solid var(--border2);
+  border-radius:8px;
+  padding:4px;
+  box-shadow:0 16px 48px rgba(0,0,0,.5);
+  display:none;min-width:160px;
+}
+.ctx-item{
+  padding:6px 12px;border-radius:4px;
+  font-size:12px;color:var(--text);cursor:pointer;
+  transition:background .1s;display:flex;align-items:center;gap:8px;
+}
+.ctx-item:hover{background:rgba(255,255,255,.07);}
+.ctx-sep{height:1px;background:var(--border);margin:3px 0;}
+
+/* ── TOOLTIP ─────────────────────────────────────────────────────────── */
+[data-tip]{position:relative;}
+[data-tip]::after{
+  content:attr(data-tip);
+  position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);
+  background:var(--bg3);border:1px solid var(--border2);
+  color:var(--text);font-size:10px;
+  padding:4px 8px;border-radius:4px;
+  white-space:nowrap;pointer-events:none;
+  opacity:0;transition:opacity .15s;z-index:50;
+}
+[data-tip]:hover::after{opacity:1;}
+
+/* ── MINIMAP ─────────────────────────────────────────────────────────── */
+.minimap{
+  width:3px;
+  background:var(--bg2);
+  border-left:1px solid var(--border);
+  position:relative;overflow:hidden;
+}
+.minimap-thumb{
+  position:absolute;
+  width:100%;background:rgba(255,255,255,.08);
+  border-radius:1px;
+  top:0;height:60px;
+  transition:top .1s;
+}
+
+@media(max-width:1100px){
+  .workspace{grid-template-columns:0 1fr 360px;}
+  .actbar{display:none;}
+}
+@media(max-width:800px){
+  .workspace{grid-template-columns:1fr;grid-template-rows:1fr 1fr 24px;}
+  .results-panel{border-top:1px solid var(--border);}
+  .statusbar{grid-column:1;}
 }
 </style>
 </head>
 <body>
 
-<header>
-  <div class="logo">
-    <div class="logo-icon">⚡</div>
-    <div>
-      <div class="logo-text">Code<span>Sense</span></div>
-    </div>
-    <span class="logo-by">by Vedant Kadam</span>
+<!-- Ambient -->
+<div class="ambient amb1"></div>
+<div class="ambient amb2"></div>
+<div class="ambient amb3"></div>
+
+<!-- Context menu -->
+<div class="ctx-menu" id="ctxMenu">
+  <div class="ctx-item" onclick="insertSample('js')">⚡ Insert JS sample</div>
+  <div class="ctx-item" onclick="insertSample('py')">🐍 Insert Python sample</div>
+  <div class="ctx-item" onclick="insertSample('java')">☕ Insert Java sample</div>
+  <div class="ctx-sep"></div>
+  <div class="ctx-item" onclick="copyCode()">📋 Copy code</div>
+  <div class="ctx-item" onclick="clearCode()">🗑 Clear editor</div>
+</div>
+
+<!-- Titlebar -->
+<div class="titlebar">
+  <div class="tb-dots">
+    <div class="tb-dot r"></div>
+    <div class="tb-dot y"></div>
+    <div class="tb-dot g"></div>
   </div>
-  <div class="header-right">
-    <div class="status-dot" id="statusDot"></div>
-    <span class="status-text" id="statusText">No API key</span>
+  <div class="tb-title">CodeSense — AI Code Review Engine · v2.0.0</div>
+  <div class="tb-badge">Claude Sonnet</div>
+</div>
+
+<!-- Menubar -->
+<div class="menubar">
+  <div class="menu-item">File</div>
+  <div class="menu-item">Edit</div>
+  <div class="menu-item">View</div>
+  <div class="menu-item">Review</div>
+  <div class="menu-item">Help</div>
+  <div class="menu-sep"></div>
+  <div class="menu-item" style="color:var(--accent)" onclick="runAnalysis()">⚡ Run Analysis</div>
+  <div class="menu-right">
+    <div class="status-dot" id="connDot"></div>
+    <div class="status-txt" id="connTxt">Not connected</div>
   </div>
-</header>
+</div>
 
-<div class="app">
+<!-- Workspace -->
+<div class="workspace">
 
-  <!-- LEFT: Editor -->
-  <div class="panel">
-    <div class="panel-header">
-      <div class="panel-title"><span class="dot"></span>Code Editor</div>
-      <span style="font-size:11px;color:var(--muted);font-family:var(--mono)">Paste your code below</span>
+  <!-- Activity bar -->
+  <div class="actbar">
+    <div class="act-icon active" data-tip="Explorer">📁</div>
+    <div class="act-icon" data-tip="Search">🔍</div>
+    <div class="act-icon" data-tip="History">🕐</div>
+    <div class="act-icon" data-tip="Settings">⚙️</div>
+    <div class="act-bottom">
+      <div class="act-icon" data-tip="GitHub" onclick="window.open('https://github.com/iamvk07/ai-code-reviewer','_blank')">🐙</div>
     </div>
+  </div>
 
-    <!-- API Key -->
-    <div style="padding:16px 16px 0;">
-      <div class="api-bar">
-        <label>API KEY</label>
-        <input type="password" id="apiKeyInput" placeholder="sk-ant-api03-..." />
-        <button class="api-save-btn" onclick="saveKey()">Connect</button>
+  <!-- Editor panel -->
+  <div class="editor-panel">
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <div class="tab active">
+        <div class="tab-dot" style="background:#f1e05a"></div>
+        review.js
+        <div class="tab-close">×</div>
+      </div>
+      <div class="tab" id="tab2" style="display:none">
+        <div class="tab-dot" style="background:#3572a5"></div>
+        <span id="tab2name">untitled.py</span>
+        <div class="tab-close">×</div>
       </div>
     </div>
 
-    <!-- Language selector -->
-    <div class="lang-bar">
-      <span style="font-size:11px;color:var(--muted);font-family:var(--mono);margin-right:4px;">Lang:</span>
-      <button class="lang-pill active" onclick="setLang(this,'Auto')">Auto</button>
-      <button class="lang-pill" onclick="setLang(this,'JavaScript')">JS</button>
-      <button class="lang-pill" onclick="setLang(this,'Python')">Python</button>
-      <button class="lang-pill" onclick="setLang(this,'Java')">Java</button>
-      <button class="lang-pill" onclick="setLang(this,'C++')">C++</button>
-      <button class="lang-pill" onclick="setLang(this,'SQL')">SQL</button>
+    <!-- Breadcrumb -->
+    <div class="breadcrumb">
+      <span class="bc-item">workspace</span>
+      <span class="bc-sep">›</span>
+      <span class="bc-item">src</span>
+      <span class="bc-sep">›</span>
+      <span class="bc-item active" id="bcFile">review.js</span>
     </div>
 
-    <!-- Code textarea -->
-    <div class="editor-wrap">
-      <textarea id="codeInput" spellcheck="false"
-        placeholder="// Paste your code here...
-// CodeSense will analyze it for:
-//  • Bugs & errors
-//  • Performance issues
-//  • Security vulnerabilities
-//  • Best practices
-//  • Code quality score"></textarea>
+    <!-- Code + line numbers -->
+    <div class="code-wrap">
+      <div class="line-nums" id="lineNums">
+        <div class="line-num">1</div>
+      </div>
+      <div class="code-editor-area">
+        <textarea id="code" spellcheck="false"
+          placeholder="// Paste your code here and hit ⚡ Analyze
+// Supports: JavaScript, Python, Java, C++, SQL, TypeScript, Go, Rust...
+//
+// CodeSense will check for:
+//   • Bugs & logic errors          • Security vulnerabilities
+//   • Performance bottlenecks      • Best practice violations
+//   • Code smells & anti-patterns  • Missing error handling
+//
+// Powered by Anthropic Claude · Built by Vedant Kadam"
+          oncontextmenu="showCtx(event)"
+          oninput="updateLineNums();updateCharCount();"
+          onscroll="syncScroll()"
+          onkeydown="handleTab(event)"></textarea>
+        <div class="minimap"><div class="minimap-thumb" id="mmThumb"></div></div>
+      </div>
     </div>
 
-    <!-- Footer -->
-    <div class="editor-footer">
-      <span class="line-count" id="lineCount">0 lines · 0 chars</span>
-      <button class="review-btn" id="reviewBtn" onclick="reviewCode()">
-        <div class="spinner"></div>
-        <span class="btn-text">⚡ Review Code</span>
+    <!-- Editor toolbar -->
+    <div class="editor-toolbar">
+      <select class="lang-select" id="langSelect" onchange="updateLangTab()">
+        <option value="Auto">⚡ Auto Detect</option>
+        <option value="JavaScript">JavaScript</option>
+        <option value="TypeScript">TypeScript</option>
+        <option value="Python">Python</option>
+        <option value="Java">Java</option>
+        <option value="C++">C++</option>
+        <option value="SQL">SQL</option>
+        <option value="Go">Go</option>
+        <option value="Rust">Rust</option>
+        <option value="PHP">PHP</option>
+        <option value="Ruby">Ruby</option>
+      </select>
+      <span style="font-size:10px;color:var(--muted)">Tab:2</span>
+      <span style="font-size:10px;color:var(--muted)">UTF-8</span>
+      <span style="font-size:10px;color:var(--muted)">LF</span>
+      <span class="char-count" id="charCount">0 chars · 0 lines</span>
+      <button class="analyze-btn" id="analyzeBtn" onclick="runAnalysis()">
+        <div class="spin"></div>
+        <span class="btn-label">⚡ Analyze</span>
       </button>
     </div>
 
-    <!-- History -->
-    <div class="history-bar" id="historyBar" style="display:none;">
-      <span class="history-label">Recent:</span>
-      <div id="historyChips"></div>
+    <!-- History bar -->
+    <div class="history-bar" id="histBar" style="display:none">
+      <span class="hist-label">RECENT</span>
+      <div id="histChips"></div>
     </div>
+
   </div>
 
-  <!-- RIGHT: Results -->
-  <div class="panel">
-    <div class="panel-header">
-      <div class="panel-title"><span class="dot"></span>AI Review</div>
-      <span style="font-size:11px;color:var(--muted);font-family:var(--mono)" id="reviewMeta">—</span>
+  <!-- Results panel -->
+  <div class="results-panel">
+    <div class="results-header">
+      <span class="rh-title">Analysis Output</span>
+      <span class="rh-badge" id="rhBadge">—</span>
     </div>
-    <div class="results-wrap" id="resultsWrap">
-      <div class="empty-state">
-        <div class="empty-icon">🔍</div>
-        <h3>No review yet</h3>
-        <p>Paste your code on the left, connect your API key, and hit Review Code.</p>
+    <div class="results-tabs">
+      <div class="rtab active" onclick="switchRTab(this,'all')">All <span class="badge" id="allBadge" style="background:rgba(255,255,255,.08);color:var(--muted2)">0</span></div>
+      <div class="rtab" onclick="switchRTab(this,'bugs')">Bugs <span class="badge" id="bugBadge" style="background:rgba(255,77,106,.15);color:var(--red)">0</span></div>
+      <div class="rtab" onclick="switchRTab(this,'security')">Security <span class="badge" id="secBadge" style="background:rgba(192,132,252,.15);color:var(--purple)">0</span></div>
+      <div class="rtab" onclick="switchRTab(this,'perf')">Perf <span class="badge" id="perfBadge" style="background:rgba(255,209,102,.15);color:var(--yellow)">0</span></div>
+    </div>
+
+    <div class="results-scroll" id="resultsScroll">
+      <!-- API key -->
+      <div class="api-bar">
+        <span class="api-label">API KEY</span>
+        <input class="api-input" type="password" id="apiKey" placeholder="sk-ant-api03-..." />
+        <button class="api-connect" onclick="saveKey()">Connect</button>
       </div>
+
+      <!-- Empty state -->
+      <div class="empty" id="emptyState">
+        <div class="empty-icon">🔬</div>
+        <h3>No analysis yet</h3>
+        <p>Paste your code in the editor, connect your API key, and click Analyze.</p>
+      </div>
+    </div>
+
+    <!-- Statusbar -->
+  </div>
+
+  <!-- Statusbar -->
+  <div class="statusbar">
+    <div class="sb-item">⚡ <strong>CodeSense</strong></div>
+    <div class="sb-item">🌿 <strong>main</strong></div>
+    <div class="sb-item" id="sbLang">JS</div>
+    <div class="sb-item" id="sbIssues">0 issues</div>
+    <div class="sb-right">
+      <div class="sb-item">Ln <strong id="sbLn">1</strong>, Col <strong id="sbCol">1</strong></div>
+      <div class="sb-item"><strong>Vedant Kadam</strong> · github.com/iamvk07</div>
     </div>
   </div>
 
 </div>
 
 <script>
-let apiKey = localStorage.getItem('cs_api_key') || '';
-let selectedLang = 'Auto';
-let reviewHistory = JSON.parse(localStorage.getItem('cs_history') || '[]');
+// ── STATE ─────────────────────────────────────────────────────────────────
+let apiKey = localStorage.getItem('cs_key') || '';
+let history = JSON.parse(localStorage.getItem('cs_hist') || '[]');
+let currentResult = null;
+let currentTab = 'all';
 
-// Init
-if (apiKey) {
-  document.getElementById('apiKeyInput').value = apiKey;
+const LANG_COLORS = {
+  JavaScript:'#f1e05a',TypeScript:'#3178c6',Python:'#3572a5',Java:'#b07219',
+  'C++':'#f34b7d',SQL:'#e38c00',Go:'#00add8',Rust:'#dea584',PHP:'#4f5d95',Ruby:'#701516'
+};
+
+// ── INIT ──────────────────────────────────────────────────────────────────
+if(apiKey){
+  document.getElementById('apiKey').value = apiKey;
   setConnected(true);
 }
-updateHistory();
+renderHistory();
+updateLineNums();
 
-// Code input counter
-document.getElementById('codeInput').addEventListener('input', function() {
-  const lines = this.value.split('\n').length;
-  const chars = this.value.length;
-  document.getElementById('lineCount').textContent = `${lines} lines · ${chars} chars`;
-});
-
-function setLang(el, lang) {
-  document.querySelectorAll('.lang-pill').forEach(p => p.classList.remove('active'));
-  el.classList.add('active');
-  selectedLang = lang;
+// ── LINE NUMBERS ──────────────────────────────────────────────────────────
+function updateLineNums(){
+  const code = document.getElementById('code');
+  const lines = code.value.split('\n');
+  const nums = document.getElementById('lineNums');
+  nums.innerHTML = lines.map((_,i)=>`<div class="line-num">${i+1}</div>`).join('');
+  updateCharCount();
+  updateCursorPos();
 }
 
-function saveKey() {
-  const key = document.getElementById('apiKeyInput').value.trim();
-  if (!key) return;
+function updateCharCount(){
+  const code = document.getElementById('code');
+  const lines = code.value.split('\n').length;
+  const chars = code.value.length;
+  document.getElementById('charCount').textContent = `${chars.toLocaleString()} chars · ${lines} lines`;
+  document.getElementById('sbLang').textContent = detectLang(code.value);
+}
+
+function syncScroll(){
+  const code = document.getElementById('code');
+  const nums = document.getElementById('lineNums');
+  nums.scrollTop = code.scrollTop;
+  // minimap
+  const pct = code.scrollTop / (code.scrollHeight - code.clientHeight);
+  document.getElementById('mmThumb').style.top = (pct * 80) + 'px';
+}
+
+function updateCursorPos(){
+  const code = document.getElementById('code');
+  const text = code.value.substring(0, code.selectionStart);
+  const lines = text.split('\n');
+  document.getElementById('sbLn').textContent = lines.length;
+  document.getElementById('sbCol').textContent = lines[lines.length-1].length + 1;
+}
+
+document.getElementById('code').addEventListener('click', updateCursorPos);
+document.getElementById('code').addEventListener('keyup', updateCursorPos);
+
+function handleTab(e){
+  if(e.key==='Tab'){
+    e.preventDefault();
+    const t = e.target;
+    const s = t.selectionStart, end = t.selectionEnd;
+    t.value = t.value.substring(0,s) + '  ' + t.value.substring(end);
+    t.selectionStart = t.selectionEnd = s + 2;
+    updateLineNums();
+  }
+}
+
+// ── LANGUAGE DETECTION ────────────────────────────────────────────────────
+function detectLang(code){
+  if(!code.trim()) return 'TXT';
+  if(/def |import |print\(|lambda |:\s*$/.test(code)) return 'PY';
+  if(/fun |val |var |data class/.test(code)) return 'KT';
+  if(/public class|System\.out|@Override/.test(code)) return 'JAVA';
+  if(/#include|std::|cout|cin/.test(code)) return 'C++';
+  if(/SELECT|INSERT|CREATE TABLE/i.test(code)) return 'SQL';
+  if(/func |:= |goroutine/.test(code)) return 'GO';
+  if(/fn |let mut |println!/.test(code)) return 'RS';
+  if(/interface |type |=>/.test(code) && /const|let/.test(code)) return 'TS';
+  return 'JS';
+}
+
+// ── LANG TAB UPDATE ───────────────────────────────────────────────────────
+function updateLangTab(){
+  const lang = document.getElementById('langSelect').value;
+  const extMap = {JavaScript:'js',TypeScript:'ts',Python:'py',Java:'java','C++':'cpp',SQL:'sql',Go:'go',Rust:'rs',PHP:'php',Ruby:'rb',Auto:'js'};
+  const ext = extMap[lang] || 'txt';
+  const color = LANG_COLORS[lang] || '#8b949e';
+  document.querySelector('.tab.active .tab-dot').style.background = color;
+  document.getElementById('bcFile').textContent = `review.${ext}`;
+}
+
+// ── API KEY ───────────────────────────────────────────────────────────────
+function saveKey(){
+  const key = document.getElementById('apiKey').value.trim();
+  if(!key) return;
   apiKey = key;
-  localStorage.setItem('cs_api_key', key);
+  localStorage.setItem('cs_key', key);
   setConnected(true);
 }
 
-function setConnected(val) {
-  document.getElementById('statusDot').className = 'status-dot' + (val ? ' active' : '');
-  document.getElementById('statusText').textContent = val ? 'Connected' : 'No API key';
+function setConnected(on){
+  document.getElementById('connDot').className = 'status-dot' + (on?' on':'');
+  document.getElementById('connTxt').textContent = on ? 'Claude Sonnet · Connected' : 'Not connected';
 }
 
-function updateHistory() {
-  const bar = document.getElementById('historyBar');
-  const chips = document.getElementById('historyChips');
-  if (reviewHistory.length === 0) { bar.style.display = 'none'; return; }
-  bar.style.display = 'flex';
-  chips.innerHTML = reviewHistory.slice(-5).reverse().map((h, i) =>
-    `<div class="history-chip" onclick="loadHistory(${reviewHistory.length-1-i})">
-      ${h.lang} · ${h.score}/10 · ${h.time}
-    </div>`
-  ).join('');
+// ── CONTEXT MENU ──────────────────────────────────────────────────────────
+function showCtx(e){
+  e.preventDefault();
+  const m = document.getElementById('ctxMenu');
+  m.style.display = 'block';
+  m.style.left = e.clientX + 'px';
+  m.style.top = e.clientY + 'px';
+}
+document.addEventListener('click', ()=>{ document.getElementById('ctxMenu').style.display='none'; });
+
+const SAMPLES = {
+  js:`// JavaScript — find duplicates (has O(n²) issue)
+function findDuplicates(arr) {
+  const duplicates = [];
+  for (let i = 0; i < arr.length; i++) {
+    for (let j = i + 1; j < arr.length; j++) {
+      if (arr[i] === arr[j] && !duplicates.includes(arr[i])) {
+        duplicates.push(arr[i]);
+      }
+    }
+  }
+  return duplicates;
 }
 
-function loadHistory(idx) {
-  const h = reviewHistory[idx];
-  document.getElementById('codeInput').value = h.code;
-  renderResults(h.result, h.lang, h.time);
+// SQL injection vulnerability
+function getUser(username) {
+  const query = "SELECT * FROM users WHERE name = '" + username + "'";
+  return db.execute(query);
+}`,
+  py:`# Python — password storage (critical security issue)
+import hashlib
+
+def store_password(password):
+    # Using MD5 for password hashing - insecure!
+    hashed = hashlib.md5(password.encode()).hexdigest()
+    db.execute(f"INSERT INTO users (password) VALUES ('{hashed}')")
+    return hashed
+
+def divide(a, b):
+    return a / b  # No zero division check
+
+class UserManager:
+    users = []  # Mutable class variable - shared state bug
+    
+    def add_user(self, user):
+        self.users.append(user)`,
+  java:`// Java — resource leak and null pointer issues
+public class FileProcessor {
+    public String readFile(String path) {
+        FileReader reader = new FileReader(path); // Not closed!
+        BufferedReader br = new BufferedReader(reader);
+        String line = br.readLine();
+        return line.toUpperCase(); // NPE if file empty
+    }
+    
+    public int divide(int a, int b) {
+        return a / b; // No ArithmeticException handling
+    }
+}`
+};
+
+function insertSample(lang){ document.getElementById('code').value = SAMPLES[lang]||''; updateLineNums(); }
+function copyCode(){ navigator.clipboard.writeText(document.getElementById('code').value); }
+function clearCode(){ document.getElementById('code').value = ''; updateLineNums(); }
+
+// ── RESULT TABS ───────────────────────────────────────────────────────────
+function switchRTab(el, tab){
+  document.querySelectorAll('.rtab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  currentTab = tab;
+  if(currentResult) renderResults(currentResult);
 }
 
-async function reviewCode() {
-  const code = document.getElementById('codeInput').value.trim();
-  if (!code) { showError('Please paste some code first!'); return; }
-  if (!apiKey) { showError('Please enter your Anthropic API key first.'); return; }
+// ── HISTORY ───────────────────────────────────────────────────────────────
+function renderHistory(){
+  if(!history.length){ document.getElementById('histBar').style.display='none'; return; }
+  document.getElementById('histBar').style.display='flex';
+  document.getElementById('histChips').innerHTML = history.slice(-6).reverse()
+    .map((h,i)=>`<div class="hist-chip" onclick="loadHist(${history.length-1-i})">${h.lang} · ${h.score}/10 · ${h.time}</div>`)
+    .join('');
+}
 
-  const btn = document.getElementById('reviewBtn');
-  btn.classList.add('loading');
-  btn.disabled = true;
+function loadHist(i){
+  const h = history[i];
+  document.getElementById('code').value = h.code;
+  updateLineNums();
+  currentResult = h.result;
+  renderResults(h.result);
+}
 
+// ── SCORE COLOR ───────────────────────────────────────────────────────────
+function scoreCol(s){ return s>=8?'var(--green)':s>=6?'var(--yellow)':s>=4?'var(--orange)':'var(--red)'; }
+function scoreGrade(s){ return s>=9?'A+':s>=8?'A':s>=7?'B+':s>=6?'B':s>=5?'C':s>=4?'D':'F'; }
+function scoreVerdict(s){
+  if(s>=9) return 'Exceptional code quality. Production-ready with minor polish needed.';
+  if(s>=8) return 'Strong code. A few improvements would make this production-grade.';
+  if(s>=6) return 'Decent foundation with some meaningful issues to address.';
+  if(s>=4) return 'Several issues found that should be addressed before shipping.';
+  return 'Critical issues detected. Significant refactoring recommended.';
+}
+
+// ── MAIN ANALYSIS ─────────────────────────────────────────────────────────
+async function runAnalysis(){
+  const code = document.getElementById('code').value.trim();
+  if(!code){ alert('Please paste some code first.'); return; }
+  if(!apiKey){ alert('Please enter your Anthropic API key first.'); return; }
+
+  const btn = document.getElementById('analyzeBtn');
+  btn.classList.add('loading'); btn.disabled = true;
+  document.getElementById('rhBadge').textContent = 'Analyzing...';
   showLoading();
 
-  const lang = selectedLang === 'Auto' ? 'auto-detect the language' : selectedLang;
+  const lang = document.getElementById('langSelect').value;
+  const prompt = `You are a senior software engineer doing a thorough code review. Analyze this ${lang==='Auto'?'(auto-detect language)':lang} code and respond ONLY with valid JSON — no markdown, no backticks, just raw JSON.
 
-  const prompt = `You are a senior software engineer doing a thorough code review. Analyze this code and respond ONLY with valid JSON (no markdown, no backticks, just raw JSON).
-
-Code to review:
+Code:
 \`\`\`
 ${code}
 \`\`\`
 
-Language: ${lang}
-
-Respond with this exact JSON structure:
+Respond with exactly this JSON structure:
 {
   "language": "detected language name",
   "score": <integer 1-10>,
   "summary": "2-3 sentence overall assessment",
-  "grade": "A/B/C/D/F",
-  "bugs": [
-    {"severity": "critical|high|medium", "title": "short title", "description": "explanation", "fix": "how to fix it"}
-  ],
-  "performance": [
-    {"title": "short title", "description": "explanation", "fix": "suggestion"}
-  ],
-  "security": [
-    {"title": "short title", "description": "explanation", "fix": "suggestion"}
-  ],
-  "bestPractices": [
-    {"title": "short title", "description": "explanation"}
-  ],
-  "positives": [
-    "thing done well 1", "thing done well 2"
-  ],
-  "quickWins": [
-    "quick improvement 1", "quick improvement 2"
-  ]
+  "bugs": [{"severity":"critical|high|medium|low","title":"short title","description":"clear explanation","fix":"how to fix"}],
+  "security": [{"severity":"critical|high|medium|low","title":"short title","description":"clear explanation","fix":"how to fix"}],
+  "performance": [{"severity":"high|medium|low","title":"short title","description":"clear explanation","fix":"how to fix"}],
+  "bestPractices": [{"severity":"medium|low|info","title":"short title","description":"clear explanation"}],
+  "positives": ["strength 1","strength 2"],
+  "quickWins": ["quick improvement 1","quick improvement 2"]
 }
 
-Be thorough but concise. If a category has no issues, return an empty array. Score 10 means perfect production code.`;
+Score 10 = perfect production code. Be thorough, specific, and actionable.`;
 
-  try {
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true'
+  try{
+    const res = await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',
+      headers:{
+        'Content-Type':'application/json',
+        'x-api-key':apiKey,
+        'anthropic-version':'2023-06-01',
+        'anthropic-dangerous-direct-browser-access':'true'
       },
-      body: JSON.stringify({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 2000,
-        messages: [{ role: 'user', content: prompt }]
+      body:JSON.stringify({
+        model:'claude-sonnet-4-20250514',
+        max_tokens:2000,
+        messages:[{role:'user',content:prompt}]
       })
     });
 
-    if (!response.ok) {
-      const err = await response.json();
-      throw new Error(err.error?.message || `API error ${response.status}`);
+    if(!res.ok){
+      const err = await res.json();
+      throw new Error(err.error?.message || `API ${res.status}`);
     }
 
-    const data = await response.json();
-    let text = data.content[0].text.trim();
-
-    // Strip markdown if present
-    text = text.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/i, '').trim();
+    const data = await res.json();
+    let text = data.content[0].text.trim()
+      .replace(/^```json\s*/i,'').replace(/^```\s*/i,'').replace(/```\s*$/i,'').trim();
 
     const result = JSON.parse(text);
-    const now = new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+    currentResult = result;
 
     // Save to history
-    reviewHistory.push({ code, result, lang: result.language, score: result.score, time: now });
-    if (reviewHistory.length > 10) reviewHistory.shift();
-    localStorage.setItem('cs_history', JSON.stringify(reviewHistory));
-    updateHistory();
+    const now = new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+    history.push({code, result, lang:result.language, score:result.score, time:now});
+    if(history.length>10) history.shift();
+    localStorage.setItem('cs_hist', JSON.stringify(history));
+    renderHistory();
 
-    renderResults(result, result.language, now);
+    renderResults(result);
 
-  } catch(e) {
-    showError(e.message.includes('401') ? 'Invalid API key. Check it and try again.' :
-              e.message.includes('429') ? 'Rate limit hit. Wait a moment and try again.' :
-              `Error: ${e.message}`);
+    // Update status bar
+    const total = (result.bugs?.length||0)+(result.security?.length||0)+(result.performance?.length||0)+(result.bestPractices?.length||0);
+    document.getElementById('sbIssues').textContent = `${total} issue${total!==1?'s':''}`;
+    document.getElementById('rhBadge').textContent = `${result.language} · ${now}`;
+
+    // Update badge counts
+    document.getElementById('allBadge').textContent = total;
+    document.getElementById('bugBadge').textContent = result.bugs?.length||0;
+    document.getElementById('secBadge').textContent = result.security?.length||0;
+    document.getElementById('perfBadge').textContent = result.performance?.length||0;
+
+  }catch(e){
+    showError(e.message.includes('401')?'Invalid API key. Check and try again.'
+      :e.message.includes('429')?'Rate limit hit. Wait a moment and retry.'
+      :`Error: ${e.message}`);
+    document.getElementById('rhBadge').textContent = 'Error';
   }
 
-  btn.classList.remove('loading');
-  btn.disabled = false;
+  btn.classList.remove('loading'); btn.disabled=false;
 }
 
-function showLoading() {
-  document.getElementById('reviewMeta').textContent = 'Analyzing…';
-  document.getElementById('resultsWrap').innerHTML = `
-    <div style="padding:8px;">
-      ${[100,80,90,70,85,60,75].map(w => `<div class="skeleton" style="width:${w}%;margin-bottom:12px;height:${w>85?60:16}px;"></div>`).join('')}
+function showLoading(){
+  document.getElementById('emptyState').style.display='none';
+  document.getElementById('resultsScroll').innerHTML = `
+    <div class="api-bar">
+      <span class="api-label">API KEY</span>
+      <input class="api-input" type="password" id="apiKey" value="${apiKey}" placeholder="sk-ant-api03-..." />
+      <button class="api-connect" onclick="saveKey()">Connect</button>
+    </div>
+    <div style="padding:4px 0">
+      ${[90,70,85,60,75,50].map(w=>`<div class="skel" style="width:${w}%;height:${w>80?56:14}px;margin-bottom:10px;"></div>`).join('')}
     </div>`;
 }
 
-function showError(msg) {
-  document.getElementById('resultsWrap').innerHTML = `<div class="error-box">⚠️ ${msg}</div>`;
-  document.getElementById('reviewMeta').textContent = 'Error';
+function showError(msg){
+  document.getElementById('resultsScroll').innerHTML = `
+    <div class="api-bar">
+      <span class="api-label">API KEY</span>
+      <input class="api-input" type="password" id="apiKey" value="${apiKey}" placeholder="sk-ant-api03-..." />
+      <button class="api-connect" onclick="saveKey()">Connect</button>
+    </div>
+    <div class="error-box">⚠ ${msg}</div>`;
 }
 
-function scoreColor(s) {
-  if (s >= 8) return '#00d4aa';
-  if (s >= 6) return '#ffd166';
-  if (s >= 4) return '#ff8c42';
-  return '#ff5c5c';
-}
+function renderResults(r){
+  const circ = 2*Math.PI*34;
+  const offset = circ - (r.score/10)*circ;
+  const col = scoreCol(r.score);
 
-function renderResults(r, lang, time) {
-  document.getElementById('reviewMeta').textContent = `${lang} · ${time}`;
+  // Filter based on tab
+  const showAll = currentTab==='all';
+  const showBugs = currentTab==='all'||currentTab==='bugs';
+  const showSec = currentTab==='all'||currentTab==='security';
+  const showPerf = currentTab==='all'||currentTab==='perf';
 
-  const sc = r.score;
-  const color = scoreColor(sc);
-  const circumference = 2 * Math.PI * 28;
-  const offset = circumference - (sc / 10) * circumference;
-
-  const gradeColor = {'A':'#00d4aa','B':'#58b4ff','C':'#ffd166','D':'#ff8c42','F':'#ff5c5c'}[r.grade] || '#6b6b80';
+  const renderFindings = (items, type) => items.map((f,i)=>`
+    <div class="finding" style="animation-delay:${i*0.05}s">
+      <div class="finding-header">
+        <span class="finding-sev sev-${(f.severity||'info').toLowerCase()}">${f.severity||'info'}</span>
+        <span class="finding-title">${f.title}</span>
+      </div>
+      <div class="finding-desc">${f.description}</div>
+      ${f.fix?`<div class="finding-fix">${f.fix}</div>`:''}
+    </div>`).join('');
 
   let html = `
+    <div class="api-bar">
+      <span class="api-label">API KEY</span>
+      <input class="api-input" type="password" id="apiKey" value="${apiKey}" placeholder="sk-ant-api03-..." />
+      <button class="api-connect" onclick="saveKey()">Connected ✓</button>
+    </div>
+
     <div class="score-card">
       <div class="score-ring">
-        <svg width="72" height="72" viewBox="0 0 72 72">
-          <circle class="ring-bg" cx="36" cy="36" r="28"/>
-          <circle class="ring-fill" cx="36" cy="36" r="28"
-            stroke="${color}"
-            stroke-dasharray="${circumference}"
-            stroke-dashoffset="${offset}"/>
+        <svg width="80" height="80" viewBox="0 0 80 80">
+          <circle class="sr-bg" cx="40" cy="40" r="34"/>
+          <circle class="sr-fill" cx="40" cy="40" r="34"
+            stroke="${col}"
+            stroke-dasharray="${circ}"
+            stroke-dashoffset="${circ}"
+            id="scoreCircle"/>
         </svg>
-        <div class="score-number" style="color:${color}">${sc}</div>
+        <div class="score-val">
+          <div class="score-num" style="color:${col}">${r.score}</div>
+          <div class="score-label">${scoreGrade(r.score)}</div>
+        </div>
       </div>
       <div class="score-info">
         <h3>${r.language} Code Review</h3>
-        <p>${r.summary}</p>
-        <div class="score-badges">
-          <span class="score-badge" style="color:${gradeColor};border-color:${gradeColor}">Grade ${r.grade}</span>
-          ${r.bugs.length ? `<span class="score-badge" style="color:var(--red);border-color:var(--red)">${r.bugs.length} bug${r.bugs.length>1?'s':''}</span>` : ''}
-          ${r.security.length ? `<span class="score-badge" style="color:var(--purple);border-color:var(--purple)">${r.security.length} security</span>` : ''}
-          ${r.positives.length ? `<span class="score-badge" style="color:var(--accent);border-color:var(--accent)">${r.positives.length} strengths</span>` : ''}
+        <div class="verdict">${r.summary}</div>
+        <div class="score-pills">
+          ${r.bugs?.length?`<span class="pill pill-red">🐛 ${r.bugs.length} bug${r.bugs.length!==1?'s':''}</span>`:''}
+          ${r.security?.length?`<span class="pill pill-purple">🔒 ${r.security.length} security</span>`:''}
+          ${r.performance?.length?`<span class="pill pill-yellow">⚡ ${r.performance.length} perf</span>`:''}
+          ${r.positives?.length?`<span class="pill pill-green">✓ ${r.positives.length} strengths</span>`:''}
+          <span class="pill pill-blue">Grade ${scoreGrade(r.score)}</span>
         </div>
       </div>
     </div>`;
 
-  // Sections
-  const sections = [
-    { key: 'bugs', icon: '🐛', title: 'Bugs & Errors', color: 'var(--red)', type: 'bug' },
-    { key: 'security', icon: '🔒', title: 'Security Issues', color: 'var(--purple)', type: 'bug' },
-    { key: 'performance', icon: '⚡', title: 'Performance', color: 'var(--yellow)', type: 'warning' },
-    { key: 'bestPractices', icon: '📐', title: 'Best Practices', color: 'var(--blue)', type: 'info' },
-  ];
-
-  sections.forEach(({ key, icon, title, color, type }, i) => {
-    const items = r[key] || [];
-    const id = `sec_${key}`;
-    html += `
-      <div class="review-section">
-        <div class="section-header" onclick="toggleSection('${id}')">
-          <span class="section-icon">${icon}</span>
-          <span class="section-title" style="color:${items.length?'var(--text)':'var(--muted)'}">${title}</span>
-          <span class="section-count">${items.length}</span>
-          <span class="section-chevron ${items.length?'open':''}" id="${id}_chev">▾</span>
-        </div>
-        <div class="section-body ${items.length?'open':''}" id="${id}">
-          ${items.length === 0
-            ? `<p style="font-size:13px;color:var(--muted);padding:4px 0">No issues found ✓</p>`
-            : items.map(item => `
-              <div class="finding ${type}">
-                <strong>${item.severity ? `[${item.severity.toUpperCase()}] ` : ''}${item.title}</strong>
-                ${item.description}
-                ${item.fix ? `<div style="margin-top:6px;font-size:12px;color:var(--muted)">💡 <em>${item.fix}</em></div>` : ''}
-              </div>`).join('')
-          }
-        </div>
-      </div>`;
-  });
-
-  // Positives
-  if (r.positives?.length) {
-    html += `
-      <div class="review-section">
-        <div class="section-header" onclick="toggleSection('sec_pos')">
-          <span class="section-icon">✅</span>
-          <span class="section-title">What's Good</span>
-          <span class="section-count">${r.positives.length}</span>
-          <span class="section-chevron open" id="sec_pos_chev">▾</span>
-        </div>
-        <div class="section-body open" id="sec_pos">
-          ${r.positives.map(p => `<div class="finding good">${p}</div>`).join('')}
-        </div>
-      </div>`;
+  if(showBugs && r.bugs?.length){
+    html += `<div class="section" style="animation-delay:.05s">
+      <div class="section-head" onclick="toggleSec(this)">
+        <span class="sh-icon">🐛</span>
+        <span class="sh-title">Bugs & Errors</span>
+        <span class="sh-count">${r.bugs.length}</span>
+        <span class="sh-chevron open">▾</span>
+      </div>
+      <div class="section-body open">${renderFindings(r.bugs,'bug')}</div>
+    </div>`;
   }
 
-  // Quick wins
-  if (r.quickWins?.length) {
-    html += `
-      <div class="review-section">
-        <div class="section-header" onclick="toggleSection('sec_qw')">
-          <span class="section-icon">🚀</span>
-          <span class="section-title">Quick Wins</span>
-          <span class="section-count">${r.quickWins.length}</span>
-          <span class="section-chevron open" id="sec_qw_chev">▾</span>
-        </div>
-        <div class="section-body open" id="sec_qw">
-          ${r.quickWins.map(q => `<div class="finding info">${q}</div>`).join('')}
-        </div>
-      </div>`;
+  if(showSec && r.security?.length){
+    html += `<div class="section" style="animation-delay:.1s">
+      <div class="section-head" onclick="toggleSec(this)">
+        <span class="sh-icon">🔒</span>
+        <span class="sh-title">Security Vulnerabilities</span>
+        <span class="sh-count">${r.security.length}</span>
+        <span class="sh-chevron open">▾</span>
+      </div>
+      <div class="section-body open">${renderFindings(r.security,'sec')}</div>
+    </div>`;
   }
 
-  document.getElementById('resultsWrap').innerHTML = html;
+  if(showPerf && r.performance?.length){
+    html += `<div class="section" style="animation-delay:.15s">
+      <div class="section-head" onclick="toggleSec(this)">
+        <span class="sh-icon">⚡</span>
+        <span class="sh-title">Performance Issues</span>
+        <span class="sh-count">${r.performance.length}</span>
+        <span class="sh-chevron open">▾</span>
+      </div>
+      <div class="section-body open">${renderFindings(r.performance,'perf')}</div>
+    </div>`;
+  }
+
+  if(showAll && r.bestPractices?.length){
+    html += `<div class="section" style="animation-delay:.2s">
+      <div class="section-head" onclick="toggleSec(this)">
+        <span class="sh-icon">📐</span>
+        <span class="sh-title">Best Practices</span>
+        <span class="sh-count">${r.bestPractices.length}</span>
+        <span class="sh-chevron">▾</span>
+      </div>
+      <div class="section-body">${renderFindings(r.bestPractices,'bp')}</div>
+    </div>`;
+  }
+
+  if(showAll && r.positives?.length){
+    html += `<div class="section" style="animation-delay:.25s">
+      <div class="section-head" onclick="toggleSec(this)">
+        <span class="sh-icon">✅</span>
+        <span class="sh-title">What's Good</span>
+        <span class="sh-count">${r.positives.length}</span>
+        <span class="sh-chevron open">▾</span>
+      </div>
+      <div class="section-body open">${r.positives.map(p=>`<div class="positive">${p}</div>`).join('')}</div>
+    </div>`;
+  }
+
+  if(showAll && r.quickWins?.length){
+    html += `<div class="section" style="animation-delay:.3s">
+      <div class="section-head" onclick="toggleSec(this)">
+        <span class="sh-icon">🚀</span>
+        <span class="sh-title">Quick Wins</span>
+        <span class="sh-count">${r.quickWins.length}</span>
+        <span class="sh-chevron open">▾</span>
+      </div>
+      <div class="section-body open">${r.quickWins.map(q=>`<div class="quickwin">${q}</div>`).join('')}</div>
+    </div>`;
+  }
+
+  document.getElementById('resultsScroll').innerHTML = html;
+
+  // Animate score ring
+  setTimeout(()=>{
+    const el = document.getElementById('scoreCircle');
+    if(el) el.style.strokeDashoffset = offset;
+  },100);
 }
 
-function toggleSection(id) {
-  const body = document.getElementById(id);
-  const chev = document.getElementById(id + '_chev');
+function toggleSec(head){
+  const body = head.nextElementSibling;
+  const chev = head.querySelector('.sh-chevron');
   body.classList.toggle('open');
   chev.classList.toggle('open');
 }
